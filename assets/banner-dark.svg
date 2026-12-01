@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Verdict: ask a model a typed question and get probabilities, not prose.">
+<rect width="1280" height="320" rx="24" fill="#0d1117"/>
+<rect x="0" y="0" width="12" height="320" fill="#a371f7"/>
+<g transform="translate(96 80) scale(6.6667)"><g fill="none" stroke="#a371f7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M4 7h16"/><path d="M6 7l-3 6.5a3 3 0 0 0 6 0L6 7M18 7l-3 6.5a3 3 0 0 0 6 0L18 7"/></g></g>
+<text x="336" y="150" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="76" font-weight="700" fill="#e6edf3">Verdict</text>
+<text x="338" y="204" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="30" fill="#9198a1">Ask a model a typed question and get probabilities, not prose.</text>
+<text x="338" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" fill="#a371f7">yes 0.82 · no 0.18</text>
+</svg>
