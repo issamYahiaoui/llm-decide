@@ -1,0 +1,44 @@
+{
+  "Stopped working": {
+    "distribution": {
+      "yes": 0.04,
+      "no": 0.96
+    }
+  },
+  "Sturdy, quiet": {
+    "distribution": {
+      "yes": 0.93,
+      "no": 0.07
+    }
+  },
+  "Arrived two weeks late": {
+    "distribution": {
+      "A": 0.08,
+      "B": 0.05,
+      "C": 0.87
+    }
+  },
+  "Support never answered": {
+    "distribution": {
+      "A": 0.06,
+      "B": 0.02,
+      "C": 0.04,
+      "D": 0.88
+    }
+  },
+  "hinge broke": {
+    "distribution": {
+      "1": 0.03,
+      "2": 0.07,
+      "3": 0.2,
+      "4": 0.5,
+      "5": 0.2
+    }
+  },
+  "Final answer: Canberra": {
+    "distribution": {
+      "yes": 0.86,
+      "no": 0.14
+    }
+  }
+}
