@@ -84,6 +84,7 @@ def main() -> None:
             "runtime_dependencies": runtime_dependencies(),
             "wheel_kb": wheel_kb(Path(tmp)),
         }
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(stats, indent=2) + "\n")
     print(json.dumps(stats, indent=2))
 
