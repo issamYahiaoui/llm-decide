@@ -1,0 +1,68 @@
+"""Plain-text rendering for the CLI: bars, intervals, calibration summary."""
+
+from __future__ import annotations
+
+from llm_decide.application.calibrate import CalibrationRun
+from llm_decide.domain.outcome import Decision, Outcome
+from llm_decide.domain.questions import OneOf, Scale, YesNo, label_for
+
+_BAR = 30
+
+
+def _bar(p: float, width: int = _BAR) -> str:
+    full = round(p * width)
+    return "█" * full + "·" * (width - full)
+
+
+def format_outcome(question: YesNo | OneOf | Scale, outcome: Outcome) -> str:
+    if not isinstance(outcome, Decision):
+        return f"✗ {outcome.kind.value}: {outcome.message}"
+    d = outcome.distribution
+    width = max(len(label_for(question, k)) for k in d.probabilities)
+    lines: list[str] = []
+    for key, p in d.probabilities.items():
+        mark = "→" if key == outcome.answer else " "
+        interval = ""
+        if d.intervals is not None:
+            i = d.intervals[key]
+            interval = f"  [{i.low:.2f}, {i.high:.2f}]"
+        lines.append(f"{mark} {label_for(question, key):<{width}}  {_bar(p)}  {p:6.1%}{interval}")
+    how = (
+        f"log-probabilities, {d.coverage:.1%} of mass on valid keys"
+        if d.method == "logprobs"
+        else f"sampling, n={d.samples}, 95% Wilson intervals"
+    )
+    if isinstance(question, Scale):
+        lines.append(f"  expected score {d.expected():.2f}")
+    u = outcome.usage
+    lines.append(
+        f"  {how} · {u.requests} request(s) · {u.input_tokens} in / {u.output_tokens} out tokens"
+        f" · {outcome.duration_ms:.0f} ms"
+    )
+    if outcome.ref.question_set:
+        lines.append(
+            f"  {outcome.ref.question_set}@{outcome.ref.version} {outcome.ref.fingerprint or ''}"[
+                :90
+            ]
+        )
+    return "\n".join(lines)
+
+
+def format_calibration(run: CalibrationRun) -> str:
+    s = run.summary
+    lines = [
+        f"{run.question_set}  model={run.model}  method={run.method}",
+        f"items {s.items}  accuracy {s.accuracy:.1%}  ECE {s.ece:.3f}  "
+        f"MCE {s.max_calibration_error:.3f}  Brier {s.brier:.3f}",
+        "",
+        "confidence   items  stated  observed",
+    ]
+    for b in s.bins:
+        if b.count and b.mean_confidence is not None and b.accuracy is not None:
+            lines.append(
+                f"{b.low:.1f}-{b.high:.1f}     {b.count:5d}  {b.mean_confidence:6.2f}  "
+                f"{b.accuracy:8.2f}  {_bar(b.accuracy, 20)}"
+            )
+    if run.failures:
+        lines.append(f"{len(run.failures)} failure(s)")
+    return "\n".join(lines)
