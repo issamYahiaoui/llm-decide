@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Conventional commits
+        run: python3 scripts/check_commits.py "origin/${{ github.base_ref }}..HEAD"
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --all-extras --locked
+      - name: Lint
+        run: make lint
+      - name: Typecheck
+        run: make typecheck
+      - name: Test (no API keys)
+        run: make test
+      - name: Question sets match the lock
+        run: uv run llm-decide lock --check questions/*.toml
+      - name: Calibration report
+        run: make calibrate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calibration-report
+          path: build/calibration.*
+      - name: Build wheel and sdist
+        run: uv build
+
+  numbers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: go install github.com/boyter/scc/v3@v3.7.0
+      - run: uv sync --all-extras --locked
+      - name: README "By the numbers" matches bench/*.json and a fresh stats run
+        run: make numbers-check
+      - name: Benchmark runs
+        run: |
+          uv run python bench/run.py
+          git checkout bench/results.json  # timings are machine-specific; committed run stays
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker build
+        run: docker build -t llm-decide:ci .
+      - name: Docker run (fake provider)
+        run: docker run --rm llm-decide:ci
+
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: uv sync --all-extras --locked
+      - run: make site
+      - name: Validate wrangler config without deploying
+        run: npx --yes wrangler@4.170.0 deploy --dry-run --outdir build/wrangler
