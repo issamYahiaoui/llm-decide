@@ -1,0 +1,13 @@
+# Judge questions for agent trajectories (contract C1), used by agent-trajectory-evals.
+name = "trajectory"
+version = "1.0.0"
+
+[[questions]]
+kind = "yes_no"
+id = "task_completed"
+text = "Did the agent complete the task, with a final answer supported by its tool results?"
+
+[[questions]]
+kind = "yes_no"
+id = "recovered_from_errors"
+text = "When a tool call failed, did the agent notice and recover instead of ignoring the error?"

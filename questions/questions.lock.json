@@ -1,0 +1,6 @@
+{
+  "sets": {
+    "reviews@1.0.0": "sha256:6de1e802a43c7560fddd3064b02e4b91987b784a3a8be9779eb19082bd936a3a",
+    "trajectory@1.0.0": "sha256:4574916f6d20dab7a107f044a769a35da960b596857038bee321467932c36dbf"
+  }
+}
