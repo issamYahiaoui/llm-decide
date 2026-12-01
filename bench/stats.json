@@ -1,0 +1,18 @@
+{
+  "loc_source": {
+    "Python": 1335
+  },
+  "loc_tests": {
+    "Python": 494
+  },
+  "tests": {
+    "count": 53,
+    "line_coverage_pct": 96.8,
+    "wall_time_s": 2.61
+  },
+  "runtime_dependencies": [
+    "pydantic>=2.11",
+    "pydantic-settings>=2.10"
+  ],
+  "wheel_kb": 33.4
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+<rect width="1280" height="640" fill="#0d1117"/>
+<rect x="0" y="0" width="16" height="640" fill="#a371f7"/>
+<g transform="translate(120 150) scale(9)"><g fill="none" stroke="#a371f7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M4 7h16"/><path d="M6 7l-3 6.5a3 3 0 0 0 6 0L6 7M18 7l-3 6.5a3 3 0 0 0 6 0L18 7"/></g></g>
+<text x="460" y="290" font-family="ui-sans-serif, system-ui, sans-serif" font-size="110" font-weight="700" fill="#e6edf3">Verdict</text>
+<text x="464" y="360" font-family="ui-sans-serif, system-ui, sans-serif" font-size="34" fill="#9198a1">Typed questions in, probabilities out.</text>
+<text x="464" y="430" font-family="ui-monospace, monospace" font-size="30" fill="#a371f7">llm-decide</text>
+</svg>

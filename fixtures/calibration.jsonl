@@ -1,0 +1,40 @@
+{"id": "review-01", "question_id": "positive", "subject": "The instructions were clear and assembly was painless.", "label": "yes", "scripted": {"distribution": {"yes": 0.3257, "no": 0.6743}}}
+{"id": "review-02", "question_id": "positive", "subject": "Smaller than the listing claims and feels flimsy.", "label": "no", "scripted": {"distribution": {"yes": 0.2313, "no": 0.7687}}}
+{"id": "review-03", "question_id": "positive", "subject": "Honestly surprised how good this coffee grinder is.", "label": "yes", "scripted": {"distribution": {"yes": 0.758, "no": 0.242}}}
+{"id": "review-04", "question_id": "positive", "subject": "Setup took two minutes and it has not dropped a connection since.", "label": "yes", "scripted": {"distribution": {"yes": 0.0819, "no": 0.9181}}}
+{"id": "review-05", "question_id": "positive", "subject": "Works exactly as described and the battery lasts all week.", "label": "yes", "scripted": {"distribution": {"yes": 0.9242, "no": 0.0758}}}
+{"id": "review-06", "question_id": "positive", "subject": "Far too loud, returned it.", "label": "no", "scripted": {"distribution": {"yes": 0.7833, "no": 0.2167}}}
+{"id": "review-07", "question_id": "positive", "subject": "The strap broke on the second hike.", "label": "no", "scripted": {"distribution": {"yes": 0.0757, "no": 0.9243}}}
+{"id": "review-08", "question_id": "positive", "subject": "Arrived two weeks late and the box was crushed.", "label": "no", "scripted": {"distribution": {"yes": 0.0282, "no": 0.9718}}}
+{"id": "review-09", "question_id": "positive", "subject": "The colour faded after one wash.", "label": "no", "scripted": {"distribution": {"yes": 0.9757, "no": 0.0243}}}
+{"id": "review-10", "question_id": "positive", "subject": "Battery barely lasts an afternoon.", "label": "no", "scripted": {"distribution": {"yes": 0.2571, "no": 0.7429}}}
+{"id": "review-11", "question_id": "positive", "subject": "My third one of these; they keep getting better.", "label": "yes", "scripted": {"distribution": {"yes": 0.1866, "no": 0.8134}}}
+{"id": "review-12", "question_id": "positive", "subject": "Great packaging, shame the product inside is so poor.", "label": "no", "scripted": {"distribution": {"yes": 0.3146, "no": 0.6854}}}
+{"id": "review-13", "question_id": "positive", "subject": "Stopped working after three days.", "label": "no", "scripted": {"distribution": {"yes": 0.0849, "no": 0.9151}}}
+{"id": "review-14", "question_id": "positive", "subject": "Sharp knife, comfortable handle, holds its edge.", "label": "yes", "scripted": {"distribution": {"yes": 0.9475, "no": 0.0525}}}
+{"id": "review-15", "question_id": "positive", "subject": "Support replaced a faulty cable within a day. Happy customer.", "label": "yes", "scripted": {"distribution": {"yes": 0.0699, "no": 0.9301}}}
+{"id": "review-16", "question_id": "positive", "subject": "Fits my bike perfectly and the lock mechanism feels solid.", "label": "yes", "scripted": {"distribution": {"yes": 0.9371, "no": 0.0629}}}
+{"id": "review-17", "question_id": "positive", "subject": "Overpriced for what it is.", "label": "no", "scripted": {"distribution": {"yes": 0.2234, "no": 0.7766}}}
+{"id": "review-18", "question_id": "positive", "subject": "Small scratch on arrival but it works great, keeping it.", "label": "yes", "scripted": {"distribution": {"yes": 0.9362, "no": 0.0638}}}
+{"id": "review-19", "question_id": "positive", "subject": "Colour is accurate and it washes well.", "label": "yes", "scripted": {"distribution": {"yes": 0.8663, "no": 0.1337}}}
+{"id": "review-20", "question_id": "positive", "subject": "Support never answered my emails.", "label": "no", "scripted": {"distribution": {"yes": 0.0971, "no": 0.9029}}}
+{"id": "review-21", "question_id": "positive", "subject": "Heats unevenly and burnt the first batch.", "label": "no", "scripted": {"distribution": {"yes": 0.0642, "no": 0.9358}}}
+{"id": "review-22", "question_id": "positive", "subject": "The fabric feels better than the photos suggest.", "label": "yes", "scripted": {"distribution": {"yes": 0.8013, "no": 0.1987}}}
+{"id": "review-23", "question_id": "positive", "subject": "The lid cracked the first time it went in the dishwasher.", "label": "no", "scripted": {"distribution": {"yes": 0.2195, "no": 0.7805}}}
+{"id": "review-24", "question_id": "positive", "subject": "Okay, the manual is useless, but the product is excellent.", "label": "yes", "scripted": {"distribution": {"yes": 0.6605, "no": 0.3395}}}
+{"id": "review-25", "question_id": "positive", "subject": "Looks nice but leaks every time.", "label": "no", "scripted": {"distribution": {"yes": 0.0543, "no": 0.9457}}}
+{"id": "review-26", "question_id": "positive", "subject": "Instructions missing and two screws short.", "label": "no", "scripted": {"distribution": {"yes": 0.01, "no": 0.99}}}
+{"id": "review-27", "question_id": "positive", "subject": "The app needs an account just to turn on a light. No thanks.", "label": "no", "scripted": {"distribution": {"yes": 0.0127, "no": 0.9873}}}
+{"id": "review-28", "question_id": "positive", "subject": "Sturdy, quiet, and easy to clean. Would buy again.", "label": "yes", "scripted": {"distribution": {"yes": 0.9246, "no": 0.0754}}}
+{"id": "review-29", "question_id": "positive", "subject": "Smells of chemicals even after a week airing out.", "label": "no", "scripted": {"distribution": {"yes": 0.8789, "no": 0.1211}}}
+{"id": "review-30", "question_id": "positive", "subject": "It works, I suppose, but I expected much more for the price.", "label": "no", "scripted": {"distribution": {"yes": 0.2506, "no": 0.7494}}}
+{"id": "review-31", "question_id": "positive", "subject": "Not compatible with my phone despite what the page says.", "label": "no", "scripted": {"distribution": {"yes": 0.7948, "no": 0.2052}}}
+{"id": "review-32", "question_id": "positive", "subject": "Replacement was just as broken as the first one.", "label": "no", "scripted": {"distribution": {"yes": 0.1862, "no": 0.8138}}}
+{"id": "review-33", "question_id": "positive", "subject": "Arrived early and was well packed. The lamp itself is lovely.", "label": "yes", "scripted": {"distribution": {"yes": 0.8198, "no": 0.1802}}}
+{"id": "review-34", "question_id": "positive", "subject": "Great value for the price, my kids use it every day.", "label": "yes", "scripted": {"distribution": {"yes": 0.9344, "no": 0.0656}}}
+{"id": "review-35", "question_id": "positive", "subject": "Simple, does one thing well, no app required.", "label": "yes", "scripted": {"distribution": {"yes": 0.8923, "no": 0.1077}}}
+{"id": "review-36", "question_id": "positive", "subject": "Not cheap, but worth every cent after a year of daily use.", "label": "yes", "scripted": {"distribution": {"yes": 0.8782, "no": 0.1218}}}
+{"id": "review-37", "question_id": "positive", "subject": "Light enough to carry all day, the zips are solid.", "label": "yes", "scripted": {"distribution": {"yes": 0.8629, "no": 0.1371}}}
+{"id": "review-38", "question_id": "positive", "subject": "Love the design, hate that it overheats constantly.", "label": "no", "scripted": {"distribution": {"yes": 0.1486, "no": 0.8514}}}
+{"id": "review-39", "question_id": "positive", "subject": "Fast charger, stays cool, cable is long enough.", "label": "yes", "scripted": {"distribution": {"yes": 0.7999, "no": 0.2001}}}
+{"id": "review-40", "question_id": "positive", "subject": "Better sound than headphones that cost twice as much.", "label": "yes", "scripted": {"distribution": {"yes": 0.8282, "no": 0.1718}}}

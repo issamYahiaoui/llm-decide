@@ -1,0 +1,23 @@
+# Questions about product reviews. Edit a question => bump `version` and run `make lock`.
+name = "reviews"
+version = "1.0.0"
+
+[[questions]]
+kind = "yes_no"
+id = "positive"
+text = "Does this review express an overall positive opinion of the product?"
+
+[[questions]]
+kind = "one_of"
+id = "topic"
+text = "What is the review mainly about?"
+options = ["quality", "price", "delivery", "customer service"]
+
+[[questions]]
+kind = "scale"
+id = "helpfulness"
+text = "How useful is this review to someone deciding whether to buy?"
+low = 1
+high = 5
+low_label = "useless"
+high_label = "very useful"

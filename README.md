@@ -1,9 +1,165 @@
+<p align="center">
+  <img src="assets/banner-light.svg#gh-light-mode-only" alt="Verdict: ask a model a typed question and get probabilities, not prose." width="100%">
+  <img src="assets/banner-dark.svg#gh-dark-mode-only" alt="Verdict: ask a model a typed question and get probabilities, not prose." width="100%">
+</p>
+
 # ⚖️ Verdict
 
 Ask a model a typed question and get probabilities, not prose.
 
+[![CI](https://github.com/issamYahiaoui/llm-decide/actions/workflows/ci.yml/badge.svg)](https://github.com/issamYahiaoui/llm-decide/actions/workflows/ci.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+<p align="center">
+  <img src="assets/demo.gif" alt="Terminal recording: llm-decide answers a yes/no question about a review with 96% no from log-probabilities, then a one-of question by sampling 20 times with 95% Wilson intervals, then prints a calibration summary." width="100%">
+</p>
+
+Still image: [`assets/demo.png`](assets/demo.png). Walkthrough video (under 3 minutes, captioned): [`docs/walkthrough.mp4`](docs/walkthrough.mp4).
+Live site: deployed by the release workflow to Cloudflare Workers at `llm-decide.<account>.workers.dev`, with the demo, the video and the latest calibration report. The demo runs on the fake provider with scripted answers.
+
+## Quickstart
+
+```bash
+uv sync
+uv run llm-decide ask "Stopped working after three days." --yes-no "Is this review positive?"
+uv run llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml --out report.html
+```
+
+That runs on the deterministic fake provider and needs no key. For a real model, point it at any
+OpenAI-compatible endpoint (`LLM_DECIDE_PROVIDER=openai`, `LLM_DECIDE_BASE_URL`, `LLM_DECIDE_API_KEY`,
+`LLM_DECIDE_MODEL`; see [`.env.example`](.env.example)) and install the extra: `pip install "llm-decide[openai]"`.
+
+From Python:
+
+```python
+from llm_decide import Decider, YesNo
+from llm_decide.adapters.openai_chat import OpenAIChatProvider
+
+decider = Decider(
+    OpenAIChatProvider(base_url="https://api.openai.com/v1", api_key="..."), "gpt-4.1-mini"
+)
+outcome = await decider.decide(YesNo(id="positive", text="Is this review positive?"), review_text)
+if outcome.ok:
+    print(outcome.distribution.p("yes"), outcome.distribution.method)  # 0.93 logprobs
+else:
+    print(outcome.kind, outcome.message)  # e.g. FailureKind.TIMEOUT, never an exception
+```
+
+## The headline number
+
+On the 40 labelled fixture reviews, reading the first token's log-probabilities gives an expected
+calibration error less than half of 20-sample voting, with 1 request per decision instead of 20.
+The fixture distributions are scripted, not a real model's, so this measures the method (the
+sampling estimate adds noise on top of the same underlying distribution), not any model.
+Reproduce with `make bench`; the numbers below are generated from `bench/results.json`.
+
+## By the numbers
+
+<!-- NUMBERS:START -->
+| Metric | Value | How it was measured |
+|---|---|---|
+| Source code | 1335 lines of Python | `scc src`, code lines only |
+| Test code | 494 lines of Python | `scc tests`, code lines only |
+| Tests | 53 tests, 96.8% line coverage, 2.61 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` is an optional extra |
+| Wheel size | 33.4 KB | `uv build --wheel` |
+| Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
+| Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
+| Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
+| Calibration error (ECE) | log-probabilities 0.0593, sampling n=20 0.1394 | 40 labelled reviews with scripted (not real) model distributions; sampling is the mean over 10 seeds |
+<!-- NUMBERS:END -->
+
+`make stats` and `make bench` regenerate this table; CI fails if it is out of date.
+
+## How it works
+
+```mermaid
+flowchart LR
+  Q[Typed question<br/>yes_no / one_of / scale] --> R[Render prompt<br/>answer keys: yes,no / A,B,C / 1..5]
+  R --> P{Provider returns<br/>log-probabilities?}
+  P -- yes --> L[1 request, max 1 token,<br/>top-20 alternatives]
+  L --> N[Sum probability per key,<br/>renormalise, report coverage]
+  P -- no --> S[N independent samples,<br/>concurrent, seeded]
+  L -. no valid key in top 20 .-> S
+  S --> W[Count answers,<br/>95% Wilson interval per key]
+  N --> D[Decision<br/>probabilities, method, usage,<br/>question set version + hash]
+  W --> D
+  P -. timeout, 429, bad output .-> F[DecisionFailure<br/>typed kind, never raised]
+```
+
+- **Question types.** `YesNo`, `OneOf` (up to 20 options, keyed A to T so every answer is one token)
+  and `Scale` (single digits, 0 to 9). Each is a Pydantic model, so question sets load from TOML.
+- **Log-probability path.** One request with `max_completion_tokens=1`, `temperature=0` and
+  `top_logprobs=20`. Alternatives such as `Yes`, ` yes` and `YES` are merged into the key `yes`.
+  `coverage` reports how much of the probability mass landed on valid keys before renormalising.
+- **Sampling fallback.** When the endpoint has no log-probabilities, or none of the top 20 tokens
+  is a valid key, it sends `samples` independent requests (default 20) instead of `n`, which newer
+  models reject. Each answer key gets a 95% Wilson score interval.
+- **Never raises.** `decide` returns `Decision` or `DecisionFailure` with a `FailureKind`
+  (`timeout`, `rate_limited`, `provider_error`, `connection_error`, `no_valid_answer`,
+  `invalid_request`, `unexpected`). Calls run concurrently under one semaphore per event loop.
+- **Versioned question sets.** A set has a name, a version and a SHA-256 fingerprint of its
+  questions. `questions/questions.lock.json` records the fingerprint of every released version;
+  editing a question without bumping the version is refused by `llm-decide lock --check`, by
+  `load_verified`, and in CI. Every `Decision` carries set, version and fingerprint.
+- **Calibration report.** `llm-decide calibrate` runs a labelled JSONL fixture set and writes a
+  self-contained HTML report with a reliability curve, ECE, MCE and Brier score. CI uploads it as
+  an artifact on every run.
+- **Judge for [`agent-trajectory-evals`](https://github.com/issamYahiaoui/agent-trajectory-evals).**
+  `TrajectoryJudge` validates a C1 trajectory, renders it, and asks a yes/no question from a
+  versioned set: `judge.judge_sync(trajectory).passed`.
+
+Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
+`application/` (the `ChatProvider` port and the decide and calibrate use cases), `adapters/` (fake,
+OpenAI-compatible, files, HTML report, trajectory judge), and a thin `cli.py`.
+
+## Design decisions and tradeoffs
+
+- **First token only** ([ADR 0002](docs/adr/0002-first-token-logprobs-and-sampling-fallback.md)).
+  Answer keys are designed to be one token, so one position carries the whole answer. Multi-token
+  labels would need a scored continuation per option, which most chat APIs do not offer.
+- **Sampling is a fallback, not a peer.** It costs N times the requests and adds sampling noise;
+  its intervals make that noise visible rather than hiding it.
+- **Fingerprint lock instead of trusting version strings**
+  ([ADR 0003](docs/adr/0003-versioned-question-sets.md)). Versions are cheap to forget to bump;
+  a hash is not.
+- **Failures are values** ([ADR 0004](docs/adr/0004-typed-failures-and-concurrency.md)). A batch of
+  500 judgements should not die on one 429.
+- **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
+  vLLM, llama.cpp server, LiteLLM, OpenRouter or `llm-replay-proxy` work by configuration.
+- **No telemetry yet** ([ADR 0005](docs/adr/0005-numbers-and-telemetry.md)). OpenTelemetry GenAI
+  spans and `gen_ai.evaluation.result` events for calibration runs are the top backlog item.
+
+## Comparison with existing tools
+
+| Tool | What it does | Difference |
+|---|---|---|
+| [jev](https://github.com/feder-cr/jev) | A small local model behind a self-hosted "decision server" that returns P(yes) for a text and a question. | The closest idea. Verdict is a library you install, works with any OpenAI-compatible model, adds one-of and scale questions, a sampling fallback, versioned question sets and calibration reports. jev needs no API at all. |
+| [OpenAI cookbook: using logprobs](https://developers.openai.com/cookbook/examples/using_logprobs) | Recipe for classification confidence from `logprobs`. | A recipe, not a library: no token merging, no fallback, no failure typing. |
+| [DeepEval G-Eval](https://github.com/confident-ai/deepeval) | LLM-as-judge metrics, with log-probability-weighted scores. | A full eval framework; Verdict is the small decision primitive underneath, with calibration reports for the judge itself. |
+| [Outlines](https://github.com/dottxt-ai/outlines), [Instructor](https://github.com/567-labs/instructor) | Constrain or validate output into a type. | You get a typed answer, not a probability per answer. |
+
+## When not to use this
+
+- Open-ended answers, explanations or extraction: use structured outputs instead.
+- Answers that cannot be keyed as one token per option, or more than 20 options.
+- Reasoning models that hide or do not return log-probabilities and are expensive to sample 20 times.
+- When you need the model to think before answering: a 1-token answer leaves no room for it.
+- As ground truth. A well-calibrated 0.9 is still wrong one time in ten; read the report.
+
 > [!NOTE]
-> Under construction. See `SPEC.md` for what is being built and `ROADMAP.md` for progress.
+> The calibration numbers in this README come from scripted fixture distributions. Run
+> `llm-decide calibrate --provider openai` on your own labelled set to judge a real model.
+
+## Roadmap
+
+v1 milestones are in [`ROADMAP.md`](ROADMAP.md); what comes next, ranked, is in [`BACKLOG.md`](BACKLOG.md).
+Release notes: [`CHANGELOG.md`](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)
 
 <!-- SERIES:START -->
 ## Part of a series

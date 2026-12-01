@@ -1,0 +1,218 @@
+"""The decide use case: one typed question in, one probability per answer key out."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Sequence
+from typing import Literal
+from weakref import WeakKeyDictionary
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from llm_decide.application.ports import ChatProvider, Completion, CompletionRequest, ProviderError
+from llm_decide.domain.distribution import Distribution, from_logprobs, from_samples, parse_answer
+from llm_decide.domain.outcome import (
+    Decision,
+    DecisionFailure,
+    FailureKind,
+    Outcome,
+    QuestionRef,
+    Usage,
+)
+from llm_decide.domain.prompt import render
+from llm_decide.domain.question_set import QuestionSet
+from llm_decide.domain.questions import OneOf, Scale, YesNo, label_for
+
+AnyQuestion = YesNo | OneOf | Scale
+
+
+class DecideOptions(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    method: Literal["auto", "logprobs", "sampling"] = "auto"
+    samples: int = Field(default=20, ge=1, le=1000)
+    temperature: float = Field(default=1.0, ge=0.0, le=2.0)
+    concurrency: int = Field(default=8, ge=1, description="max provider calls in flight")
+    timeout_s: float = Field(default=30.0, gt=0, description="per provider call")
+    seed: int | None = Field(default=None, description="base seed; sample i uses seed + i")
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    question: AnyQuestion = Field(discriminator="kind")
+    subject: str
+    ref: QuestionRef | None = None
+
+
+class _Failed(Exception):
+    def __init__(self, kind: FailureKind, message: str, usage: Usage) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.usage = usage
+
+
+class Decider:
+    """Runs decisions against a ChatProvider. Methods never raise; failures are values."""
+
+    def __init__(
+        self, provider: ChatProvider, model: str, options: DecideOptions | None = None
+    ) -> None:
+        self._provider = provider
+        self._model = model
+        self._options = options or DecideOptions()
+        self._slots: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+            WeakKeyDictionary()
+        )
+
+    @property
+    def options(self) -> DecideOptions:
+        return self._options
+
+    async def decide(
+        self, question: AnyQuestion, subject: str, ref: QuestionRef | None = None
+    ) -> Outcome:
+        ref = ref or QuestionRef(question_id=question.id)
+        started = time.perf_counter()
+        try:
+            distribution, usage = await self._distribution(question, subject)
+        except _Failed as failure:
+            return self._failure(ref, failure.kind, str(failure), failure.usage, started)
+        except Exception as exc:  # the contract is "never raise": map anything left
+            return self._failure(ref, FailureKind.UNEXPECTED, repr(exc), Usage(), started)
+        answer = distribution.top
+        return Decision(
+            ref=ref,
+            model=self._model,
+            distribution=distribution,
+            answer=answer,
+            answer_label=label_for(question, answer),
+            usage=usage,
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
+
+    async def decide_in_set(self, qs: QuestionSet, question_id: str, subject: str) -> Outcome:
+        """Decide with a question from a versioned set; the result records set, version, hash."""
+        ref = QuestionRef(
+            question_id=question_id,
+            question_set=qs.name,
+            version=qs.version,
+            fingerprint=qs.fingerprint,
+        )
+        try:
+            question = qs.get(question_id)
+        except KeyError as exc:
+            return self._failure(
+                ref, FailureKind.INVALID_REQUEST, str(exc), Usage(), time.perf_counter()
+            )
+        return await self.decide(question, subject, ref)
+
+    async def decide_many(self, requests: Sequence[DecisionRequest]) -> list[Outcome]:
+        """Run many decisions concurrently (bounded by `concurrency`), results in input order."""
+        return list(
+            await asyncio.gather(*(self.decide(r.question, r.subject, r.ref) for r in requests))
+        )
+
+    def _failure(
+        self, ref: QuestionRef, kind: FailureKind, message: str, usage: Usage, started: float
+    ) -> DecisionFailure:
+        return DecisionFailure(
+            ref=ref,
+            model=self._model,
+            kind=kind,
+            message=message,
+            usage=usage,
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
+
+    async def _distribution(
+        self, question: AnyQuestion, subject: str
+    ) -> tuple[Distribution, Usage]:
+        method = self._options.method
+        if method == "sampling" or (method == "auto" and not self._provider.supports_logprobs):
+            return await self._by_sampling(question, subject, Usage())
+        dist, usage = await self._by_logprobs(question, subject)
+        if dist is not None:
+            return dist, usage
+        if method == "logprobs":
+            raise _Failed(
+                FailureKind.NO_VALID_ANSWER,
+                "no log-probabilities on a valid answer key in the response",
+                usage,
+            )
+        return await self._by_sampling(question, subject, usage)
+
+    async def _call(self, request: CompletionRequest) -> Completion:
+        loop = asyncio.get_running_loop()
+        slots = self._slots.get(loop)
+        if slots is None:  # one semaphore per event loop, so sync wrappers can reuse a Decider
+            slots = self._slots[loop] = asyncio.Semaphore(self._options.concurrency)
+        async with slots:
+            try:
+                async with asyncio.timeout(self._options.timeout_s):
+                    return await self._provider.complete(request)
+            except TimeoutError as exc:
+                raise ProviderError(
+                    FailureKind.TIMEOUT, f"no response within {self._options.timeout_s}s"
+                ) from exc
+
+    async def _by_logprobs(
+        self, question: AnyQuestion, subject: str
+    ) -> tuple[Distribution | None, Usage]:
+        request = CompletionRequest(
+            model=self._model,
+            messages=render(question, subject),
+            max_tokens=1,
+            temperature=0.0,
+            top_logprobs=20,
+            seed=self._options.seed,
+        )
+        try:
+            completion = await self._call(request)
+        except ProviderError as exc:
+            raise _Failed(exc.kind, str(exc), Usage(requests=1)) from exc
+        if not completion.first_token_logprobs:
+            return None, completion.usage
+        return from_logprobs(completion.first_token_logprobs, question.keys()), completion.usage
+
+    async def _by_sampling(
+        self, question: AnyQuestion, subject: str, usage: Usage
+    ) -> tuple[Distribution, Usage]:
+        messages = render(question, subject)
+        seed = self._options.seed
+
+        def request(i: int) -> CompletionRequest:
+            return CompletionRequest(
+                model=self._model,
+                messages=messages,
+                max_tokens=3,
+                temperature=self._options.temperature,
+                seed=None if seed is None else seed + i,
+            )
+
+        results = await asyncio.gather(
+            *(self._call(request(i)) for i in range(self._options.samples)),
+            return_exceptions=True,
+        )
+        answers: list[str | None] = []
+        errors: list[ProviderError] = []
+        for result in results:
+            if isinstance(result, ProviderError):
+                errors.append(result)
+                usage = usage + Usage(requests=1)
+            elif isinstance(result, Completion):
+                answers.append(parse_answer(result.text, question.keys()))
+                usage = usage + result.usage
+            else:
+                raise result
+        dist = from_samples(answers, question.keys())
+        if dist is not None:
+            return dist, usage
+        if errors:
+            raise _Failed(errors[0].kind, f"all {len(errors)} samples failed: {errors[0]}", usage)
+        raise _Failed(
+            FailureKind.NO_VALID_ANSWER,
+            f"none of {len(answers)} samples was a valid answer key",
+            usage,
+        )

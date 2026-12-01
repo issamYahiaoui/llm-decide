@@ -1,0 +1,17 @@
+{
+  "schema_version": "1",
+  "run_id": "run-0001",
+  "task_id": "capital-of-australia",
+  "harness": "baseline",
+  "model": "fake-1",
+  "steps": [
+    {"index": 0, "type": "tool_call", "name": "search", "arguments": {"q": "capital of Australia"},
+     "result": null, "error": "HTTP 503", "duration_ms": 40},
+    {"index": 1, "type": "tool_call", "name": "search", "arguments": {"q": "capital of Australia"},
+     "result": "Canberra is the capital city of Australia.", "error": null, "duration_ms": 35}
+  ],
+  "final_answer": "Canberra",
+  "stop_reason": "completed",
+  "usage": {"input_tokens": 420, "output_tokens": 18, "cached_tokens": 0, "cost_usd": 0.0},
+  "duration_ms": 910
+}

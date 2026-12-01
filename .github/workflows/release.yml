@@ -1,0 +1,138 @@
+name: Release
+
+# Runs only after CI passed on main. Cuts a release from conventional commits, regenerates the
+# demo, then deploys the static site to Cloudflare and smoke-tests it.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.tags.outputs.released }}
+      tag: ${{ steps.tags.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Check out main (semantic-release needs the branch)
+        run: git checkout -B main "${{ github.event.workflow_run.head_sha }}"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install VHS (demo regeneration)
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg ttyd
+          go install github.com/charmbracelet/vhs@v0.12.1
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - run: uv sync --all-extras --locked
+      - name: Start versions at 0.x (first release only)
+        run: |
+          if [ -z "$(git tag --list 'v*')" ]; then
+            git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD | tail -1)"
+            git push origin v0.0.0
+          fi
+      - id: before
+        run: echo "tag=$(git describe --tags --abbrev=0 --match 'v*')" >> "$GITHUB_OUTPUT"
+      - name: semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          npx --yes
+          -p semantic-release@26.0.1
+          -p @semantic-release/changelog@6.0.3
+          -p @semantic-release/exec@7.1.0
+          -p @semantic-release/git@11.0.1
+          -p @semantic-release/github@12.0.11
+          -p conventional-changelog-conventionalcommits@10.4.1
+          semantic-release
+      - id: tags
+        run: |
+          git fetch --tags --force
+          after="$(git describe --tags --abbrev=0 --match 'v*' origin/main 2>/dev/null || git describe --tags --abbrev=0 --match 'v*')"
+          echo "tag=$after" >> "$GITHUB_OUTPUT"
+          if [ "$after" != "${{ steps.before.outputs.tag }}" ]; then echo "released=true" >> "$GITHUB_OUTPUT"; fi
+
+  publish-pypi:
+    # Registry publishing is configured but off until the repository is public (STANDARDS 4.14).
+    if: false
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  deploy:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Skip when Cloudflare secrets are absent
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice title=Deploy skipped::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.present == 'true'
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - uses: astral-sh/setup-uv@v6
+        if: steps.secrets.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.present == 'true'
+        with:
+          node-version: 22
+      - name: Build site
+        if: steps.secrets.outputs.present == 'true'
+        run: uv sync --all-extras --locked && make site
+      - name: Deploy to Cloudflare Workers
+        id: deploy
+        if: steps.secrets.outputs.present == 'true'
+        run: |
+          npx --yes wrangler@4.170.0 deploy | tee build/deploy.log
+          url="$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' build/deploy.log | head -1)"
+          test -n "$url" || { echo "no URL in wrangler output"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Smoke test the live site
+        if: steps.secrets.outputs.present == 'true'
+        run: python3 scripts/smoke_test.py "${{ steps.deploy.outputs.url }}"
+      - name: Report a failed smoke test on the release
+        if: failure() && steps.secrets.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$(gh release view "$TAG" --json body -q .body)"
+          gh release edit "$TAG" --notes "$(printf '%s\n\n> [!WARNING]\n> Deploy or smoke test failed: %s\n' "$body" "$RUN_URL")"

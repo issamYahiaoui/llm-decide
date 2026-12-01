@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from llm_decide import Decider, FakeProvider, QuestionSetDriftError, calibrate
+from llm_decide.adapters.files import (
+    load_fixtures,
+    load_lock,
+    load_question_set,
+    load_verified,
+    save_lock,
+)
+from llm_decide.adapters.html_report import render_report
+
+
+def test_committed_question_sets_match_the_lock(root: Path) -> None:
+    lock = load_lock(root / "questions/questions.lock.json")
+    for path in sorted((root / "questions").glob("*.toml")):
+        qs = load_question_set(path)
+        assert lock.sets.get(qs.key) == qs.fingerprint, f"{path.name}: run `make lock`"
+
+
+def test_drifted_set_is_refused(tmp_path: Path, root: Path) -> None:
+    original = (root / "questions/reviews.toml").read_text()
+    path = tmp_path / "reviews.toml"
+    path.write_text(original)
+    lock_path = tmp_path / "lock.json"
+    save_lock(load_lock(lock_path).with_set(load_question_set(path)), lock_path)
+    path.write_text(original.replace("overall positive", "positive"))
+    with pytest.raises(QuestionSetDriftError):
+        load_verified(path, lock_path)
+
+
+async def test_calibration_report_is_self_contained_html(root: Path) -> None:
+    qs = load_question_set(root / "questions/reviews.toml")
+    fixtures = load_fixtures(root / "fixtures/calibration.jsonl")
+    script = {f.subject: f.scripted for f in fixtures if f.scripted}
+    run = await calibrate(Decider(FakeProvider(script), "fake-1"), qs, fixtures, "fake-1")
+    assert run.summary.items == len(fixtures) == 40
+    assert run.failures == ()
+    html = render_report(run)
+    assert html.startswith("<!doctype html>")
+    assert "<svg" in html
+    assert "<polyline" in html
+    assert "<script" not in html
+    assert "http" not in html.split("<body>")[1]
