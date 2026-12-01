@@ -1,0 +1,12 @@
+// Static site on Cloudflare Workers static assets: docs, demo, walkthrough video and the
+// latest calibration report. Built by `make site`, deployed only by CI after a release.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "llm-decide",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site/dist",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}
