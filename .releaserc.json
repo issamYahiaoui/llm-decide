@@ -1,0 +1,45 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    [
+      "@semantic-release/commit-analyzer",
+      {
+        "preset": "conventionalcommits",
+        "releaseRules": [{ "breaking": true, "release": "minor" }]
+      }
+    ],
+    ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
+    ["@semantic-release/changelog", { "changelogFile": "CHANGELOG.md" }],
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "python3 scripts/set_version.py ${nextRelease.version} && uv lock && make calibrate demo"
+      }
+    ],
+    [
+      "@semantic-release/git",
+      {
+        "assets": [
+          "CHANGELOG.md",
+          "pyproject.toml",
+          "uv.lock",
+          "src/llm_decide/__init__.py",
+          "assets/demo.gif",
+          "assets/demo.png",
+          "docs/walkthrough.mp4"
+        ],
+        "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
+      }
+    ],
+    [
+      "@semantic-release/github",
+      {
+        "assets": [
+          { "path": "build/calibration.html", "label": "Calibration report (HTML)" },
+          { "path": "docs/walkthrough.mp4", "label": "Walkthrough video" }
+        ]
+      }
+    ]
+  ]
+}
