@@ -9,6 +9,7 @@ from llm_decide.domain.calibration import Bin
 
 _SIZE = 320
 _PAD = 40
+_LEFT = 60  # room for the y tick labels and the rotated axis title
 
 _CSS = """
 :root { --bg:#ffffff; --fg:#1b1f24; --muted:#59636e; --grid:#d1d9e0; --accent:#8250df;
@@ -38,7 +39,7 @@ th:first-child, td:first-child { text-align: left; }
 
 
 def _x(v: float) -> float:
-    return _PAD + v * (_SIZE - 2 * _PAD)
+    return _LEFT + v * (_SIZE - _LEFT - _PAD)
 
 
 def _y(v: float) -> float:
