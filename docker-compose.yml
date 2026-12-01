@@ -1,0 +1,17 @@
+# `docker compose up` runs the calibration report on the fake provider and writes
+# build/calibration.html. Set LLM_DECIDE_PROVIDER=openai in .env to use a real endpoint.
+services:
+  verdict:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    command:
+      - calibrate
+      - fixtures/calibration.jsonl
+      - --set
+      - questions/reviews.toml
+      - --out
+      - /out/calibration.html
+    volumes:
+      - ./build:/out

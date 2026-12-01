@@ -1,0 +1,10 @@
+.venv
+.git
+build
+dist
+site/dist
+node_modules
+assets
+docs
+demo
+.env
