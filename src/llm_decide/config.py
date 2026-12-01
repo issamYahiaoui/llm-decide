@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import SecretStr
@@ -17,3 +18,4 @@ class Settings(BaseSettings):
     model: str = "fake-1"
     supports_logprobs: bool = True
     max_tokens_param: Literal["max_tokens", "max_completion_tokens"] = "max_completion_tokens"
+    fake_script: Path | None = None  # JSON: {"substring of input": Scripted, ...}

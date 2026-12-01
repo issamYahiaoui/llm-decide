@@ -16,6 +16,7 @@ from llm_decide.adapters.files import (
     load_fixtures,
     load_lock,
     load_question_set,
+    load_script,
     load_verified,
     save_lock,
 )
@@ -34,7 +35,12 @@ DEFAULT_LOCK = Path("questions/questions.lock.json")
 
 def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = None) -> ChatProvider:
     if settings.provider == "fake":
-        return FakeProvider(script, supports_logprobs=settings.supports_logprobs)
+        merged = (
+            {**load_script(settings.fake_script), **(script or {})}
+            if settings.fake_script
+            else script
+        )
+        return FakeProvider(merged, supports_logprobs=settings.supports_logprobs)
     from llm_decide.adapters.openai_chat import OpenAIChatProvider  # optional extra
 
     return OpenAIChatProvider(
@@ -53,9 +59,13 @@ def _options(args: argparse.Namespace) -> DecideOptions:
 
 def _settings(args: argparse.Namespace) -> Settings:
     settings = Settings()
-    overrides = {k: v for k, v in (("provider", args.provider), ("model", args.model)) if v}
+    overrides: dict[str, object] = {
+        k: v for k, v in (("provider", args.provider), ("model", args.model)) if v
+    }
     if args.no_logprobs:
         overrides["supports_logprobs"] = False
+    if args.fake_script:
+        overrides["fake_script"] = Path(args.fake_script)
     return settings.model_copy(update=overrides)
 
 
@@ -134,6 +144,7 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--seed", type=int)
     p.add_argument("--no-logprobs", action="store_true", help="provider has no log-probabilities")
+    p.add_argument("--fake-script", help="JSON of scripted fake answers by input substring")
     p.add_argument("--lock", default=str(DEFAULT_LOCK))
 
 

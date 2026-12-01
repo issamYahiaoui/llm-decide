@@ -64,3 +64,15 @@ def test_lock_check_fails_on_drift(workdir: Path, capsys: pytest.CaptureFixture[
     path.write_text(path.read_text().replace("overall positive", "positive"))
     assert main(["lock", "--check", "questions/reviews.toml"]) == 2
     assert "Bump the version" in capsys.readouterr().err
+
+
+def test_fake_script_scripts_the_fake(
+    workdir: Path, root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = root / "demo/fake-script.json"
+    code = main(
+        ["ask", "Stopped working.", "--yes-no", "Positive?", "--fake-script", str(script), "--json"]
+    )
+    data = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert data["distribution"]["probabilities"]["no"] == pytest.approx(0.96)
