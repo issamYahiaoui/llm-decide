@@ -76,3 +76,10 @@ def test_fake_script_scripts_the_fake(
     data = json.loads(capsys.readouterr().out)
     assert code == 0
     assert data["distribution"]["probabilities"]["no"] == pytest.approx(0.96)
+
+
+def test_calibrate_with_fake_script_keeps_fixture_answers(workdir: Path, root: Path) -> None:
+    script = str(root / "demo/fake-script.json")
+    args = ["calibrate", "fixtures/calibration.jsonl", "--set", "questions/reviews.toml"]
+    assert main([*args, "--fake-script", script, "--json", "out/run.json"]) == 0
+    assert json.loads((workdir / "out/run.json").read_text())["failures"] == []

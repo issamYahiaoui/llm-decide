@@ -35,8 +35,9 @@ DEFAULT_LOCK = Path("questions/questions.lock.json")
 
 def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = None) -> ChatProvider:
     if settings.provider == "fake":
+        # the explicit script (calibration fixtures) is matched before the file script
         merged = (
-            {**load_script(settings.fake_script), **(script or {})}
+            {**(script or {}), **load_script(settings.fake_script)}
             if settings.fake_script
             else script
         )
