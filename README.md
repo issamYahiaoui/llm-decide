@@ -16,7 +16,7 @@ Ask a model a typed question and get probabilities, not prose.
 </p>
 
 Still image: [`assets/demo.png`](assets/demo.png). Walkthrough video (under 3 minutes, captioned): [`docs/walkthrough.mp4`](docs/walkthrough.mp4).
-Live site: deployed by the release workflow to Cloudflare Workers at `llm-decide.<account>.workers.dev`, with the demo, the video and the latest calibration report. The demo runs on the fake provider with scripted answers.
+Live site: <https://llm-decide.mr-issam-yahiaoui.workers.dev>, deployed by the release workflow to Cloudflare Workers with the demo, the video and the latest calibration report. The demo runs on the fake provider with scripted answers.
 
 ## Quickstart
 
