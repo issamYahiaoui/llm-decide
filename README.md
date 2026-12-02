@@ -59,11 +59,11 @@ Reproduce with `make bench`; the numbers below are generated from `bench/results
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 1335 lines of Python | `scc src`, code lines only |
-| Test code | 494 lines of Python | `scc tests`, code lines only |
-| Tests | 53 tests, 96.8% line coverage, 2.61 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 1518 lines of Python | `scc src`, code lines only |
+| Test code | 744 lines of Python | `scc tests`, code lines only |
+| Tests | 62 tests, 96.5% line coverage, 3.19 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` is an optional extra |
-| Wheel size | 33.4 KB | `uv build --wheel` |
+| Wheel size | 37.6 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -110,9 +110,17 @@ flowchart LR
   `TrajectoryJudge` validates a C1 trajectory, renders it, and asks a yes/no question from a
   versioned set: `judge.judge_sync(trajectory).passed`.
 
+- **Telemetry (optional).** With `pip install "llm-decide[otel]"` and `OTEL_EXPORTER_OTLP_ENDPOINT`
+  set, every provider request is a `chat {model}` span with token usage and `error.type`, plus
+  `gen_ai.client.*` duration and token metrics (OpenTelemetry GenAI conventions v0.1.0), and
+  `calibrate` sends ECE, MCE, Brier and accuracy as `gen_ai.evaluation.result` events tagged with the
+  git commit. `docker compose --profile obs up` runs it against a local Grafana at
+  `http://localhost:3000`. Without the endpoint nothing is configured or sent. From Python:
+  `telemetry = Telemetry.from_env()`, then `Decider(telemetry.instrument(provider), model)`.
+
 Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
 `application/` (the `ChatProvider` port and the decide and calibrate use cases), `adapters/` (fake,
-OpenAI-compatible, files, HTML report, trajectory judge), and a thin `cli.py`.
+OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a thin `cli.py`.
 
 ## Design decisions and tradeoffs
 
@@ -128,8 +136,10 @@ OpenAI-compatible, files, HTML report, trajectory judge), and a thin `cli.py`.
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
   vLLM, llama.cpp server, LiteLLM, OpenRouter or `llm-replay-proxy` work by configuration.
-- **No telemetry yet** ([ADR 0005](docs/adr/0005-numbers-and-telemetry.md)). OpenTelemetry GenAI
-  spans and `gen_ai.evaluation.result` events for calibration runs are the top backlog item.
+- **Telemetry through maintained instrumentation only** ([ADR 0006](docs/adr/0006-opentelemetry-genai.md)).
+  The OpenAI adapter is traced by `opentelemetry-instrumentation-openai-v2`; other providers go
+  through the `opentelemetry-util-genai` handler. Off unless an OTLP endpoint is set; prompts are
+  never recorded.
 
 ## Comparison with existing tools
 
