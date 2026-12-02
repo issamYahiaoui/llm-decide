@@ -1,3 +1,24 @@
+## [0.1.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.0.0...v0.1.0) (2026-12-02)
+
+### Features
+
+* benchmark and stats scripts that generate the README numbers ([2694320](https://github.com/issamYahiaoui/llm-decide/commit/2694320f216a66eca0fcf573f0bea84196bee8fc))
+* calibration summary and self-contained HTML reliability report ([c2ca245](https://github.com/issamYahiaoui/llm-decide/commit/c2ca24507ddc3413396ff95bf7237e37906c000c))
+* judge adapter for agent-trajectory-evals trajectories ([15a9419](https://github.com/issamYahiaoui/llm-decide/commit/15a9419ec1858936db2503866f52765244a1a4ed))
+* llm-decide CLI with ask, calibrate and lock ([26faedf](https://github.com/issamYahiaoui/llm-decide/commit/26faedf4cc96a5e61acd8c238cf4dd2b486899ec))
+* log-probability and sampling paths with bounded concurrency and typed failures ([706ae3f](https://github.com/issamYahiaoui/llm-decide/commit/706ae3f88f884668c48bb9a56c34d3caf4ff89a9))
+* question types, provider port and deterministic fake ([63da0e1](https://github.com/issamYahiaoui/llm-decide/commit/63da0e198d4451a0c954b6abf39654a0fd81bda7))
+* scripted fake answers from a JSON file and path-or-string loaders ([6dcf8e7](https://github.com/issamYahiaoui/llm-decide/commit/6dcf8e7b108db21ad6b778451a3cf349e3fa4048))
+* static site for Cloudflare Workers with demo, video and calibration report ([7e016be](https://github.com/issamYahiaoui/llm-decide/commit/7e016bebaf07e356f5030ba5b08ffe851ff2e4f4))
+* versioned question sets with a fingerprint lock ([b8e713c](https://github.com/issamYahiaoui/llm-decide/commit/b8e713c2649ad217a33b4d94ae2eac3577f26693))
+
+### Bug Fixes
+
+* create the stats output directory on a clean checkout ([cafcc4d](https://github.com/issamYahiaoui/llm-decide/commit/cafcc4d64e9b647379d57ee90c0e2b1b1ec93644))
+* install the package non-editable so the runtime image can import it ([0d25de1](https://github.com/issamYahiaoui/llm-decide/commit/0d25de1afda63c83315f8dac2dbd5a309e90ee09))
+* keep the reliability curve's axis title clear of tick labels ([4eb36ed](https://github.com/issamYahiaoui/llm-decide/commit/4eb36edf0ad3abb30f57616e4f4f3c7c79ec2b9f))
+* match calibration fixtures before the fake script file ([309d1c0](https://github.com/issamYahiaoui/llm-decide/commit/309d1c0adf39a6e0797044c9463cf1d4ccb0497a))
+
 # Changelog
 
 All notable changes are listed here. Entries are written by semantic-release from the
