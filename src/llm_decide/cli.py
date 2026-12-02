@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
@@ -24,13 +26,28 @@ from llm_decide.adapters.html_report import render_report
 from llm_decide.application.calibrate import CalibrationRun, calibrate
 from llm_decide.application.decide import DecideOptions, Decider
 from llm_decide.application.ports import ChatProvider
-from llm_decide.config import Settings
+from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
 from llm_decide.domain.outcome import QuestionRef
 from llm_decide.domain.question_set import QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Scale, YesNo
 from llm_decide.terminal import format_calibration, format_outcome
 
+if TYPE_CHECKING:
+    from llm_decide.adapters.otel import Telemetry
+
 DEFAULT_LOCK = Path("questions/questions.lock.json")
+
+
+def make_telemetry() -> Telemetry | None:
+    """Telemetry is off unless an OTLP endpoint is set; then it needs the `otel` extra."""
+    if not any(os.environ.get(var) for var in OTLP_ENDPOINT_VARS):
+        return None
+    try:
+        from llm_decide.adapters.otel import Telemetry  # optional extra
+    except ImportError:
+        print("warning: OTLP endpoint set but the `otel` extra is missing", file=sys.stderr)
+        return None
+    return Telemetry.from_env()
 
 
 def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = None) -> ChatProvider:
@@ -87,26 +104,36 @@ def _question(args: argparse.Namespace) -> tuple[YesNo | OneOf | Scale, Question
     raise SystemExit("give a question: --yes-no, --one-of, --scale, or --set with --question")
 
 
-async def _ask(args: argparse.Namespace) -> int:
+def _traced(provider: ChatProvider, telemetry: Telemetry | None) -> ChatProvider:
+    return telemetry.instrument(provider) if telemetry else provider
+
+
+async def _ask(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
     question, ref = _question(args)
     settings = _settings(args)
-    decider = Decider(make_provider(settings), settings.model, _options(args))
+    provider = _traced(make_provider(settings), telemetry)
+    decider = Decider(provider, settings.model, _options(args))
     outcome = await decider.decide(question, args.subject, ref)
     print(outcome.model_dump_json(indent=2) if args.json else format_outcome(question, outcome))
     return 0 if outcome.ok else 1
 
 
-async def _run_calibration(args: argparse.Namespace) -> CalibrationRun:
+async def _run_calibration(args: argparse.Namespace, telemetry: Telemetry | None) -> CalibrationRun:
     qs = load_verified(Path(args.set), Path(args.lock))
     fixtures = load_fixtures(Path(args.fixtures))
     script = {f.subject: f.scripted for f in fixtures if f.scripted is not None}
     settings = _settings(args)
-    decider = Decider(make_provider(settings, script), settings.model, _options(args))
+    provider = _traced(make_provider(settings, script), telemetry)
+    decider = Decider(provider, settings.model, _options(args))
     return await calibrate(decider, qs, fixtures, settings.model)
 
 
-def _calibrate(args: argparse.Namespace) -> int:
-    run = asyncio.run(_run_calibration(args))
+def _calibrate(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
+    run = asyncio.run(_run_calibration(args, telemetry))
+    if telemetry:
+        from llm_decide.adapters.vcs import current_commit
+
+        telemetry.record_calibration(run, current_commit())
     print(format_calibration(run))
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -182,12 +209,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "lock":
+        return _run(lambda: _lock(args))
+    telemetry = make_telemetry()
     try:
-        if args.command == "lock":
-            return _lock(args)
         if args.command == "ask":
-            return asyncio.run(_ask(args))
-        return _calibrate(args)
+            return _run(lambda: asyncio.run(_ask(args, telemetry)))
+        return _run(lambda: _calibrate(args, telemetry))
+    finally:
+        if telemetry:
+            telemetry.shutdown()
+
+
+def _run(command: Callable[[], int]) -> int:
+    try:
+        return command()
     except (QuestionSetDriftError, ValidationError, KeyError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

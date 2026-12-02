@@ -8,6 +8,9 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Telemetry is on only when one of these standard OpenTelemetry variables is set (ADR 0006).
+OTLP_ENDPOINT_VARS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LLM_DECIDE_", env_file=".env", extra="ignore")
