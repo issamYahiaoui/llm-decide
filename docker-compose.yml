@@ -1,5 +1,9 @@
 # `docker compose up` runs the calibration report on the fake provider and writes
 # build/calibration.html. Set LLM_DECIDE_PROVIDER=openai in .env to use a real endpoint.
+#
+# `docker compose --profile obs up` also starts Grafana with an OpenTelemetry collector
+# (grafana/otel-lgtm, http://localhost:3000) and runs the same calibration with telemetry on:
+# one `chat {model}` span per request and `gen_ai.evaluation.result` events (ADR 0006).
 services:
   verdict:
     build: .
@@ -15,3 +19,20 @@ services:
       - /out/calibration.html
     volumes:
       - ./build:/out
+
+  verdict-traced:
+    extends: verdict
+    profiles: [obs]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      OTEL_SERVICE_NAME: llm-decide
+      LLM_DECIDE_COMMIT: ${LLM_DECIDE_COMMIT:-}
+    depends_on:
+      - lgtm
+
+  lgtm:
+    image: grafana/otel-lgtm:0.41.2
+    profiles: [obs]
+    ports:
+      - "3000:3000"
+      - "4318:4318"

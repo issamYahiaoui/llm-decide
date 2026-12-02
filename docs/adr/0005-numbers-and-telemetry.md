@@ -1,6 +1,6 @@
 # 0005 Generated numbers; telemetry deferred
 
-Status: accepted, 2026-12-01
+Status: accepted, 2026-12-01. The telemetry decision is superseded by ADR 0006.
 
 ## Context
 
