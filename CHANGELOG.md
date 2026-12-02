@@ -1,3 +1,9 @@
+## [0.2.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.1.0...v0.2.0) (2026-12-02)
+
+### Features
+
+* OpenTelemetry GenAI spans and calibration evaluation events ([706c272](https://github.com/issamYahiaoui/llm-decide/commit/706c2722ab7ab227585aa3d8deef12df56626c32))
+
 ## [0.1.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.0.0...v0.1.0) (2026-12-02)
 
 ### Features

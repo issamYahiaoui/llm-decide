@@ -18,7 +18,7 @@ from llm_decide.domain.outcome import (
 from llm_decide.domain.question_set import QuestionLock, QuestionSet, QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Question, Scale, YesNo
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "CalibrationRun",
