@@ -1,6 +1,6 @@
 """Benchmark: library overhead per decision, cost per decision, calibration error by path.
 
-Rules (STANDARDS 4.13): warm-up, at least 30 measured runs, monotonic clock, and a fake
+Rules: warm-up, at least 30 measured runs, monotonic clock, and a fake
 provider with a known fixed delay so the library's own overhead is measured separately
 from the provider. Raw timings are written next to the summary.
 

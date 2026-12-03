@@ -4,7 +4,7 @@ Status: accepted, 2026-12-01
 
 ## Context
 
-Every model call must go through a port with a deterministic fake (STANDARDS 4.6), and the
+Every model call must go through a port with a deterministic fake, and the
 library has to work with any OpenAI-compatible endpoint. Questions, question sets and
 fixtures are loaded from files, so they are validated at a boundary.
 
