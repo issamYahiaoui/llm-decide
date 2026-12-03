@@ -4,7 +4,7 @@ Status: accepted, 2026-12-02. Supersedes the telemetry part of ADR 0005.
 
 ## Context
 
-STANDARDS 4.7 asks for OpenTelemetry with the GenAI semantic conventions, pinned to release v0.1.0
+The goal is OpenTelemetry with the GenAI semantic conventions, pinned to release v0.1.0
 of `open-telemetry/semantic-conventions-genai` (still experimental), using what an SDK already emits
 and never hand-writing a span an SDK can produce. Telemetry must be off by default, must not record
 prompts or completions, and eval scores go out as `gen_ai.evaluation.result` events with the commit.

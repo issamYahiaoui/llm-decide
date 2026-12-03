@@ -73,7 +73,7 @@ jobs:
           if [ "$after" != "${{ steps.before.outputs.tag }}" ]; then echo "released=true" >> "$GITHUB_OUTPUT"; fi
 
   publish-pypi:
-    # Registry publishing is configured but off until the repository is public (STANDARDS 4.14).
+    # Registry publishing is configured but off for now.
     if: false
     needs: release
     runs-on: ubuntu-latest

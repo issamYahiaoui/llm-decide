@@ -4,8 +4,8 @@ Status: accepted, 2026-12-01. The telemetry decision is superseded by ADR 0006.
 
 ## Context
 
-STANDARDS 4.13 requires every number in the README to be generated and reproducible. STANDARDS 4.7
-asks for OpenTelemetry GenAI conventions pinned to `open-telemetry/semantic-conventions-genai`
+Every number in the README must be generated and reproducible. Telemetry should follow the
+OpenTelemetry GenAI conventions pinned to `open-telemetry/semantic-conventions-genai`
 v0.1.0.
 
 ## Decision

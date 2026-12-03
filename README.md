@@ -162,10 +162,9 @@ OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a t
 > The calibration numbers in this README come from scripted fixture distributions. Run
 > `llm-decide calibrate --provider openai` on your own labelled set to judge a real model.
 
-## Roadmap
+## Contributing
 
-v1 milestones are in [`ROADMAP.md`](ROADMAP.md); what comes next, ranked, is in [`BACKLOG.md`](BACKLOG.md).
-Release notes: [`CHANGELOG.md`](CHANGELOG.md).
+Bug reports and ideas are welcome in [issues](https://github.com/issamYahiaoui/llm-decide/issues). Changes per release are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 
