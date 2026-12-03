@@ -15,6 +15,10 @@ CHECKS = [
     ("/demo.gif", "image/gif", b"GIF8"),
     ("/walkthrough.mp4", "video/mp4", b""),
     ("/bench/results.json", "application/json", b'"paths"'),
+    ("/playground/", "text/html", b"Playground"),
+    ("/playground/manifest.json", "application/json", b'"wheels"'),
+    ("/playground/pyodide/pyodide.asm.wasm", "application/wasm", b"\x00asm"),
+    ("/ink.css", "text/css", b"--page"),
 ]
 
 

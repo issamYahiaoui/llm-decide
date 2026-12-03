@@ -1,57 +1,62 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{{HEAD}}
 <title>Verdict · llm-decide</title>
 <meta name="description" content="Ask a model a typed question and get probabilities, not prose.">
 <meta property="og:image" content="social.png">
-<link rel="icon" href="logo.svg" type="image/svg+xml">
-<style>
-:root { --bg:#ffffff; --fg:#1b1f24; --muted:#59636e; --line:#d1d9e0; --accent:#8250df; --code:#f6f8fa; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9198a1; --line:#30363d; --accent:#a371f7; --code:#161b22; }
-}
-* { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
-header { display:flex; gap:16px; align-items:center; }
-header img { width:48px; height:48px; }
-h1 { margin:0; font-size: 32px; } h2 { margin: 40px 0 8px; font-size: 20px; }
-.pitch { color: var(--muted); margin: 4px 0 24px; }
-a { color: var(--accent); }
-img.demo, video { width:100%; height:auto; border-radius:8px; border:1px solid var(--line); background:#0d1117; }
-pre { background: var(--code); padding: 12px 16px; border-radius: 8px; overflow-x: auto; }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
-.wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
-</style>
 </head>
 <body>
-<main>
-<header><img src="logo.svg" alt=""><div><h1>⚖️ Verdict</h1></div></header>
-<p class="pitch">Ask a model a typed question and get probabilities, not prose. <code>llm-decide</code> v{{VERSION}}.</p>
+{{HEADER}}
+<main id="main" class="wrap page">
 
-<img class="demo" src="demo.gif" alt="Terminal: llm-decide answers a yes/no question with 96% no from log-probabilities, then a one-of question by sampling 20 times with 95% intervals.">
+<section class="hero">
+  <h1>Probabilities, not prose.</h1>
+  <p class="lead">Verdict asks a model a typed question (yes or no, one of N, a score on a scale) and returns a probability for every answer, from token log-probabilities or repeated sampling. A Python library, <code>llm-decide</code>.</p>
+  <div class="actions">
+    <a class="btn arrow" href="/playground/">Try it in your browser</a>
+    <a class="btn outline" href="https://github.com/issamYahiaoui/llm-decide">Read the code</a>
+  </div>
+</section>
 
-<h2>Walkthrough</h2>
-<video controls preload="metadata" poster="demo.png" src="walkthrough.mp4"></video>
+<section class="section">
+  <h2>Demo</h2>
+  <p class="intro">A yes or no question answered from log-probabilities, then a one-of question by sampling 20 times with 95% intervals. It runs on the fake provider with scripted answers.</p>
+  <img class="media" src="demo.gif" width="1200" height="640" alt="Terminal: llm-decide answers a yes/no question with 96% no from log-probabilities, then a one-of question by sampling 20 times with 95% intervals.">
+</section>
 
-<h2>Quickstart</h2>
-<pre><code>uv sync
+<section class="section">
+  <h2>Walkthrough</h2>
+  <p class="intro">Under three minutes, captioned: questions, both paths, typed failures, versioned question sets and the calibration report.</p>
+  <video class="media" controls preload="metadata" poster="demo.png" src="walkthrough.mp4" width="1280" height="720"></video>
+</section>
+
+<section class="section">
+  <h2>Quickstart</h2>
+  <p class="intro">Runs on the deterministic fake provider and needs no key. Point it at any OpenAI-compatible endpoint for a real model.</p>
+  <figure class="block">
+    <figcaption>Terminal</figcaption>
+    <pre><code data-lang="sh">uv sync
 uv run llm-decide ask "Stopped working after three days." --yes-no "Is this review positive?"
 uv run llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml --out report.html</code></pre>
+  </figure>
+</section>
 
-<h2>Latest calibration report</h2>
-<p><a href="calibration.html">Reliability curve on the labelled fixture set</a>, built by CI on the last release. It runs on the fake provider with scripted distributions, so it shows the report, not a model's quality.</p>
+<section class="section">
+  <h2>Latest calibration report</h2>
+  <p class="intro">Does a stated 80% come true 80% of the time? The report is built by CI on every release. It runs on the fake provider with scripted distributions, so it shows the report, not a model's quality.</p>
+  <div class="actions">
+    <a class="btn outline arrow" href="calibration.html">Open the reliability curve</a>
+  </div>
+</section>
 
-<h2>By the numbers</h2>
-<div class="wrap">{{NUMBERS}}</div>
-<p>Raw data: <a href="bench/results.json">bench/results.json</a>, <a href="bench/stats.json">bench/stats.json</a>.</p>
+<section class="section">
+  <h2>By the numbers</h2>
+  <p class="intro">Generated by <code>make stats</code> and <code>make bench</code>; CI fails when the table is out of date. Raw data: <a href="bench/results.json">results.json</a>, <a href="bench/stats.json">stats.json</a>.</p>
+  {{NUMBERS}}
+</section>
 
-<footer>MIT licensed. Part of a series of small, measured pieces of the agent stack.</footer>
 </main>
+{{FOOTER}}
 </body>
 </html>

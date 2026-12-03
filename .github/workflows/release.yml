@@ -128,6 +128,12 @@ jobs:
       - name: Smoke test the live site
         if: steps.secrets.outputs.present == 'true'
         run: python3 scripts/smoke_test.py "${{ steps.deploy.outputs.url }}"
+      - name: Smoke test the live playground in Chromium
+        if: steps.secrets.outputs.present == 'true'
+        run: |
+          npm install --no-save --prefix build/e2e playwright@1.63.0
+          npx --prefix build/e2e playwright install --with-deps chromium
+          NODE_PATH=build/e2e/node_modules node site/e2e/playground.cjs "${{ steps.deploy.outputs.url }}"
       - name: Report a failed smoke test on the release
         if: failure() && steps.secrets.outputs.present == 'true'
         env:

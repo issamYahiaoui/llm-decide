@@ -3,7 +3,7 @@ UV ?= uv
 RUN := $(UV) run
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: install dev lint format typecheck test lock calibrate stats bench numbers-check demo site docker clean
+.PHONY: install dev lint format typecheck test lock calibrate stats bench numbers-check demo site ink e2e docker clean
 
 install:
 	$(UV) sync --all-extras
@@ -49,6 +49,14 @@ demo:
 
 site: calibrate
 	$(RUN) python scripts/build_site.py
+
+# Download the shared stylesheet, script and fonts again (never edited in this repo).
+ink:
+	$(RUN) python scripts/fetch_ink.py
+
+# Drive the built playground in Chromium: needs `make site` and the playwright npm package.
+e2e:
+	node site/e2e/playground.cjs
 
 docker:
 	docker build -t llm-decide:local .

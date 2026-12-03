@@ -82,5 +82,10 @@ jobs:
           node-version: 22
       - run: uv sync --all-extras --locked
       - run: make site
+      - name: Playground in Chromium (default example and edited inputs)
+        run: |
+          npm install --no-save --prefix build/e2e playwright@1.63.0
+          npx --prefix build/e2e playwright install --with-deps chromium
+          NODE_PATH=build/e2e/node_modules make e2e
       - name: Validate wrangler config without deploying
         run: npx --yes wrangler@4.170.0 deploy --dry-run --outdir build/wrangler
