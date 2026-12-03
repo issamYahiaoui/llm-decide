@@ -1,0 +1,13 @@
+/* Playground layout. Tokens and spacing scale from ink.css only. */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pair[hidden], .field[hidden] { display: none; }
+.textarea.short { min-height: 96px; }
+.range { width: 100%; min-height: 44px; margin: 0; accent-color: var(--ink); }
+.verdict { display: grid; gap: 8px; }
+.verdict .answer { font: 500 28px/1.2 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.verdict .meta { overflow-wrap: anywhere; }
+#result .block pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 520px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}

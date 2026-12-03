@@ -3,6 +3,8 @@
   <img src="assets/banner-dark.svg#gh-dark-mode-only" alt="Verdict: ask a model a typed question and get probabilities, not prose." width="100%">
 </p>
 
+**[Try it in your browser](https://llm-decide.mr-issam-yahiaoui.workers.dev/playground/)**: no install, no sign-up, no key.
+
 # ⚖️ Verdict
 
 Ask a model a typed question and get probabilities, not prose.
@@ -17,6 +19,8 @@ Ask a model a typed question and get probabilities, not prose.
 
 Still image: [`assets/demo.png`](assets/demo.png). Walkthrough video (under 3 minutes, captioned): [`docs/walkthrough.mp4`](docs/walkthrough.mp4).
 Live site: <https://llm-decide.mr-issam-yahiaoui.workers.dev>, deployed by the release workflow to Cloudflare Workers with the demo, the video and the latest calibration report. The demo runs on the fake provider with scripted answers.
+
+The [playground](https://llm-decide.mr-issam-yahiaoui.workers.dev/playground/) runs this library's own wheel in the browser under Pyodide. You edit what a provider would have returned (first-token log-probabilities, sampled answers, or both), the strategy and a confidence threshold, and see the decision, its confidence, the 95% intervals and whether it abstains. No model is called, so the presets are hand-written example responses, not a model's output. Nothing you type leaves the page. Details in [ADR 0007](docs/adr/0007-browser-playground.md).
 
 ## Quickstart
 
@@ -59,11 +63,11 @@ Reproduce with `make bench`; the numbers below are generated from `bench/results
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 1518 lines of Python | `scc src`, code lines only |
-| Test code | 744 lines of Python | `scc tests`, code lines only |
-| Tests | 62 tests, 96.5% line coverage, 3.19 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 1585 lines of Python | `scc src`, code lines only |
+| Test code | 872 lines of Python | `scc tests`, code lines only |
+| Tests | 83 tests, 96.6% line coverage, 2.68 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` is an optional extra |
-| Wheel size | 37.6 KB | `uv build --wheel` |
+| Wheel size | 39.0 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |

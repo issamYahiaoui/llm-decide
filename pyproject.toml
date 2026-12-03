@@ -52,11 +52,12 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT"]
 
 [tool.pyright]
-include = ["src", "tests", "scripts", "bench"]
+include = ["src", "tests", "scripts", "bench", "site/playground"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
+extraPaths = ["scripts", "site/playground"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "logprobs",
+    "name": "Yes or no, log-probabilities",
+    "expect": {"state": "answer", "answer": "no", "method": "logprobs"},
+    "input": {
+      "question": {"kind": "yes_no", "text": "Is this review positive?"},
+      "subject": "Stopped working after three days. Support never replied.",
+      "logprobs": "{\n  \" No\": -0.05,\n  \"No\": -3.6,\n  \" Yes\": -3.9,\n  \"The\": -6.2\n}",
+      "samples": "",
+      "method": "auto",
+      "threshold": 0.7
+    }
+  },
+  {
+    "id": "sampling",
+    "name": "One of three, sampled",
+    "expect": {"state": "abstain", "answer": "B", "method": "sampling"},
+    "input": {
+      "question": {"kind": "one_of", "text": "What is the tone of this review?", "options": ["positive", "neutral", "negative"]},
+      "subject": "It does the job. Setup took longer than the manual said.",
+      "logprobs": "",
+      "samples": "11 x B\n6 x A\n2 x C\n1 x I would say B",
+      "method": "auto",
+      "threshold": 0.7
+    }
+  },
+  {
+    "id": "scale",
+    "name": "Score from 1 to 5",
+    "expect": {"state": "answer", "answer": "4", "method": "logprobs"},
+    "input": {
+      "question": {"kind": "scale", "text": "How helpful is this answer?", "low": 1, "high": 5},
+      "subject": "Restart the router, then hold the reset button for ten seconds.",
+      "logprobs": "{\n  \"4\": -0.43,\n  \"5\": -1.6,\n  \"3\": -2.3,\n  \"**\": -3.5\n}",
+      "samples": "",
+      "method": "auto",
+      "threshold": 0.6
+    }
+  },
+  {
+    "id": "fallback",
+    "name": "No valid token, falls back",
+    "expect": {"state": "answer", "answer": "yes", "method": "sampling"},
+    "input": {
+      "question": {"kind": "yes_no", "text": "Did the agent finish the task?"},
+      "subject": "Booked the 9:40 train and sent the confirmation to the user.",
+      "logprobs": "{\n  \"Sure\": -0.2,\n  \"I\": -1.9\n}",
+      "samples": "14 x yes\n5 x no\n1 x maybe",
+      "method": "auto",
+      "threshold": 0.7
+    }
+  }
+]

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{HEAD}}
+<title>Playground · Verdict</title>
+<meta name="description" content="Try llm-decide in your browser: edit a provider's log-probabilities or sampled answers, the strategy and the threshold, and see the decision update.">
+<link rel="stylesheet" href="/playground/playground.css">
+<script src="/playground/playground.js" type="module"></script>
+</head>
+<body>
+{{HEADER}}
+<main id="main" class="wrap page">
+
+<section class="hero">
+  <h1>Playground</h1>
+  <p class="lead">Give the library what a provider would have returned for one question: the first token's log-probabilities, sampled answers, or both. Pick a strategy and a confidence threshold, and see the decision, its confidence and whether it abstains.</p>
+</section>
+
+<section class="section">
+  <h2>Try it</h2>
+  <p class="intro">Everything below the provider runs llm-decide <span data-version>{{VERSION}}</span> itself, in your browser under Pyodide. The provider call does not: the presets are hand-written example responses, not recorded from a model. Nothing you type leaves this page.</p>
+
+  <div class="play">
+    <form class="stack" id="input" novalidate>
+      <div class="field">
+        <span class="label" id="preset-label">Preset</span>
+        <div class="chips" role="group" aria-labelledby="preset-label" id="presets"></div>
+      </div>
+
+      <div class="pair">
+        <div class="field">
+          <label for="kind">Question type</label>
+          <select class="select" id="kind" name="kind">
+            <option value="yes_no">Yes or no</option>
+            <option value="one_of">One of N</option>
+            <option value="scale">Score on a scale</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="method">Strategy</label>
+          <select class="select" id="method" name="method">
+            <option value="auto">Auto</option>
+            <option value="logprobs">Log-probabilities</option>
+            <option value="sampling">Sampling</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="text">Question</label>
+        <input class="input" id="text" name="text" autocomplete="off" maxlength="4000">
+      </div>
+
+      <div class="field" data-for="one_of">
+        <label for="options">Options, one per line (keys A, B, C...)</label>
+        <textarea class="textarea short" id="options" name="options" spellcheck="false"></textarea>
+      </div>
+
+      <div class="pair" data-for="scale">
+        <div class="field">
+          <label for="low">Lowest score</label>
+          <input class="input" id="low" name="low" type="number" min="0" max="8" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="high">Highest score</label>
+          <input class="input" id="high" name="high" type="number" min="1" max="9" inputmode="numeric">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="subject">Input the question is about</label>
+        <textarea class="textarea short" id="subject" name="subject" maxlength="4000"></textarea>
+      </div>
+
+      <div class="field">
+        <label for="logprobs">Log-probabilities of the first token (JSON, token to log-probability)</label>
+        <textarea class="textarea" id="logprobs" name="logprobs" spellcheck="false" aria-describedby="logprobs-hint"></textarea>
+        <span class="meta" id="logprobs-hint">Leave empty for a provider without log-probabilities.</span>
+      </div>
+
+      <div class="field">
+        <label for="samples">Sampled answers, one per line</label>
+        <textarea class="textarea short" id="samples" name="samples" spellcheck="false" aria-describedby="samples-hint"></textarea>
+        <span class="meta" id="samples-hint"><code>11 x B</code> stands for eleven answers of <code>B</code>. Used when the strategy samples.</span>
+      </div>
+
+      <div class="field">
+        <label for="threshold">Confidence threshold: <output id="threshold-value" for="threshold"></output></label>
+        <input class="range" id="threshold" name="threshold" type="range" min="0.5" max="0.99" step="0.01">
+        <span class="meta">Below it the decision abstains. Auto reads log-probabilities and falls back to sampling when none is a valid answer.</span>
+      </div>
+    </form>
+
+    <div class="stack" id="result" aria-live="polite">
+      <div class="card verdict">
+        <span class="state warn" id="state">Loading Python</span>
+        <p class="answer" id="answer">Starting the runtime, about 15 MB on the first visit.</p>
+        <p class="meta" id="detail"></p>
+      </div>
+      <figure class="block" id="dist-block" hidden>
+        <figcaption>Probability per answer</figcaption>
+        <div class="scroll" id="dist"></div>
+      </figure>
+      <figure class="block" id="prompt-block" hidden>
+        <figcaption>Prompt the provider would receive</figcaption>
+        <pre><code id="prompt"></code></pre>
+      </figure>
+      <figure class="block" id="outcome-block" hidden>
+        <figcaption>Outcome</figcaption>
+        <pre id="outcome"></pre>
+      </figure>
+    </div>
+  </div>
+</section>
+
+</main>
+{{FOOTER}}
+</body>
+</html>

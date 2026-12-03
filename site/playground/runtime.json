@@ -1,0 +1,9 @@
+{
+  "pyodide": {
+    "version": "314.0.8",
+    "tarball": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz",
+    "integrity": "sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==",
+    "files": ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
+  },
+  "wheels": ["annotated-types", "pydantic", "pydantic-core", "typing-extensions", "typing-inspection"]
+}
