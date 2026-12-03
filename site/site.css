@@ -1,0 +1,26 @@
+/* Project rules on top of ink.css. Only its tokens and its spacing scale; no colour of our own. */
+
+/* Page rhythm: 60px under the header, 88px between sections, heading 12px above its intro,
+   content 24px below that. */
+.page { padding-block-start: 60px; }
+.section { margin-block-start: 88px; }
+.section > h2 + * { margin-block-start: 12px; }
+.section > h2 + .intro + *, .section > h2 + :not(.intro) { margin-block-start: 24px; }
+.intro { max-width: 60ch; color: var(--ink-secondary); }
+.hero > .lead { margin-block-start: 16px; }
+.hero > .actions { margin-block-start: 24px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Images and video sit in the same frame as a block. */
+.media { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-tile); background: var(--fill); }
+figure.shot > figcaption { margin-block-start: 8px; }
+
+/* Number tiles: label under value, values in tabular figures. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; }
+.tile { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-tile); }
+.tile b { font: 500 28px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile span { color: var(--ink-meta); font-size: 13px; }
+
+/* A bar inside a data table cell: lightness only. */
+.bar { display: block; height: 8px; margin-block-start: 8px; border-radius: var(--radius-pill); background: var(--fill-2); }
+.bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
