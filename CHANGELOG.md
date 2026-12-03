@@ -1,3 +1,9 @@
+## [0.3.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.2.0...v0.3.0) (2026-12-03)
+
+### Features
+
+* browser playground that runs llm-decide under Pyodide ([3c0e6fe](https://github.com/issamYahiaoui/llm-decide/commit/3c0e6fe8dd967115b8202343a3f86a249efe1c10))
+
 ## [0.2.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 ### Features
