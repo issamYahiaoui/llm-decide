@@ -12,6 +12,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+anthropic = ["anthropic>=2.17"]
 openai = ["openai>=2.0"]
 otel = [
     # opentelemetry-instrumentation-openai-v2 2.4b0 imports httpx without declaring it
@@ -29,6 +30,7 @@ llm-decide = "llm_decide.cli:main"
 
 [dependency-groups]
 dev = [
+  "anthropic>=2.17",
   "openai>=2.0",
   "pyright>=1.1.400",
   "pytest>=8.4",

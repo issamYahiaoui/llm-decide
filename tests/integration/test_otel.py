@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx2
 import pytest
+from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 from opentelemetry import trace
 from opentelemetry.sdk._logs import ReadableLogRecord
@@ -31,6 +32,7 @@ from llm_decide import (
     YesNo,
 )
 from llm_decide import cli as cli_module
+from llm_decide.adapters.anthropic_messages import AnthropicMessagesProvider
 from llm_decide.adapters.files import load_fixtures, load_question_set
 from llm_decide.adapters.openai_chat import OpenAIChatProvider
 from llm_decide.adapters.otel import EVALUATION_EVENT, Telemetry, TracedProvider
@@ -185,6 +187,52 @@ async def test_openai_adapter_is_traced_by_the_official_instrumentation(
     assert a["gen_ai.provider.name"] == "openai"
     assert a["gen_ai.response.model"] == "gpt-test-0001"
     assert a["gen_ai.usage.input_tokens"] == 40
+    assert SECRET_SUBJECT not in captured.everything_recorded()
+    assert Q.text not in captured.everything_recorded()
+
+
+async def test_anthropic_adapter_is_traced_by_the_sdk_itself(captured: Captured) -> None:
+    body = {
+        "id": "msg_9",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-test-0001",
+        "content": [{"type": "text", "text": "yes"}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 40, "output_tokens": 12},
+    }
+    client = AsyncAnthropic(
+        base_url="https://gateway.test",
+        api_key="test-key",
+        max_retries=0,
+        http_client=httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json=body))
+        ),
+    )
+    telemetry = captured.telemetry()
+    traced = telemetry.instrument(AnthropicMessagesProvider(client=client, effort="low"))
+    try:
+        assert isinstance(traced, AnthropicMessagesProvider)  # no second, hand-made span
+        options = DecideOptions(samples=3)
+        outcome = await Decider(traced, "claude-test", options).decide(Q, SECRET_SUBJECT)
+    finally:
+        telemetry.shutdown()
+
+    assert isinstance(outcome, Decision)
+    spans = captured.finished_spans()
+    assert len(spans) == 3
+    a = attrs(spans[0])
+    assert spans[0].name == "anthropic.messages.create"
+    assert spans[0].kind == trace.SpanKind.CLIENT
+    assert a["gen_ai.operation.name"] == "chat"
+    assert a["gen_ai.provider.name"] == "anthropic"
+    assert a["gen_ai.request.model"] == "claude-test"
+    assert a["gen_ai.request.max_tokens"] == 1024  # as sent, not the 3 the use case asked for
+    assert a["gen_ai.request.reasoning.level"] == "low"
+    assert a["gen_ai.response.model"] == "claude-test-0001"
+    assert a["gen_ai.usage.output_tokens"] == 12
+    assert "gen_ai.request.temperature" not in a
     assert SECRET_SUBJECT not in captured.everything_recorded()
     assert Q.text not in captured.everything_recorded()
 
