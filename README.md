@@ -33,6 +33,17 @@ uv run llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.t
 That runs on the deterministic fake provider and needs no key. For a real model, point it at any
 OpenAI-compatible endpoint (`LLM_DECIDE_PROVIDER=openai`, `LLM_DECIDE_BASE_URL`, `LLM_DECIDE_API_KEY`,
 `LLM_DECIDE_MODEL`; see [`.env.example`](.env.example)) and install the extra: `pip install "llm-decide[openai]"`.
+For the Anthropic Messages API, install `llm-decide[anthropic]` and pass `--provider anthropic`:
+
+```bash
+export LLM_DECIDE_API_KEY=...   # or ANTHROPIC_API_KEY
+uv run llm-decide ask "Stopped working after three days." --yes-no "Is this review positive?" \
+  --provider anthropic --model claude-opus-5-5 --samples 10
+```
+
+It returns no log-probabilities, so it always takes the sampling path (see
+[ADR 0008](docs/adr/0008-anthropic-adapter.md) for what that means for temperature, seeds and
+thinking).
 
 From Python:
 
@@ -63,11 +74,11 @@ Reproduce with `make bench`; the numbers below are generated from `bench/results
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 1585 lines of Python | `scc src`, code lines only |
-| Test code | 872 lines of Python | `scc tests`, code lines only |
-| Tests | 83 tests, 96.6% line coverage, 2.68 s | `pytest --cov=llm_decide`, wall time of the whole suite |
-| Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` is an optional extra |
-| Wheel size | 39.0 KB | `uv build --wheel` |
+| Source code | 1710 lines of Python | `scc src`, code lines only |
+| Test code | 1116 lines of Python | `scc tests`, code lines only |
+| Tests | 97 tests, 96.7% line coverage, 7.74 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
+| Wheel size | 41.8 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -140,8 +151,12 @@ OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a t
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
   vLLM, llama.cpp server, LiteLLM, OpenRouter or `llm-replay-proxy` work by configuration.
+- **A native adapter where the API differs** ([ADR 0008](docs/adr/0008-anthropic-adapter.md)). The
+  Anthropic adapter uses the official SDK and sends only what the API accepts: no temperature, no
+  seed, and room for thinking before the answer.
 - **Telemetry through maintained instrumentation only** ([ADR 0006](docs/adr/0006-opentelemetry-genai.md)).
-  The OpenAI adapter is traced by `opentelemetry-instrumentation-openai-v2`; other providers go
+  The OpenAI adapter is traced by `opentelemetry-instrumentation-openai-v2`, the Anthropic adapter
+  by the `anthropic` SDK's own spans; other providers go
   through the `opentelemetry-util-genai` handler. Off unless an OTLP endpoint is set; prompts are
   never recorded.
 

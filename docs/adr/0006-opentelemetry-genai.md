@@ -17,6 +17,8 @@ prompts or completions, and eval scores go out as `gen_ai.evaluation.result` eve
 - **The OpenAI adapter** is traced by the official `opentelemetry-instrumentation-openai-v2`
   (2.4b0), which emits those spans and the `gen_ai.client.*` metrics on the latest experimental
   conventions. We do not wrap it, so there is exactly one span per request.
+- **The Anthropic adapter** is traced by the `anthropic` SDK's own spans, routed to the same tracer
+  provider (ADR 0008).
 - **Every other provider** (the fake, or a user's own `ChatProvider`) is wrapped in `TracedProvider`,
   a decorator over the port that drives the maintained `opentelemetry-util-genai` `TelemetryHandler`.
   The handler, not our code, builds the span, its attributes and the metrics. `error.type` is the
