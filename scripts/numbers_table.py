@@ -49,7 +49,7 @@ def render(stats: dict[str, Any], bench: dict[str, Any]) -> str:
         (
             "Runtime dependencies",
             f"{len(stats['runtime_dependencies'])} ({', '.join(stats['runtime_dependencies'])})",
-            "`[project.dependencies]`; `openai` is an optional extra",
+            "`[project.dependencies]`; `openai` and `anthropic` are optional extras",
         ),
         ("Wheel size", f"{stats['wheel_kb']} KB", "`uv build --wheel`"),
         (
