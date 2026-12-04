@@ -59,11 +59,23 @@ def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = No
             else script
         )
         return FakeProvider(merged, supports_logprobs=settings.supports_logprobs)
+    api_key = settings.api_key.get_secret_value() if settings.api_key else None
+    if settings.provider == "anthropic":
+        from llm_decide.adapters.anthropic_messages import (  # optional extra
+            AnthropicMessagesProvider,
+        )
+
+        return AnthropicMessagesProvider(
+            base_url=settings.base_url,
+            api_key=api_key,
+            effort=settings.effort,
+            min_output_tokens=settings.min_output_tokens,
+        )
     from llm_decide.adapters.openai_chat import OpenAIChatProvider  # optional extra
 
     return OpenAIChatProvider(
         base_url=settings.base_url,
-        api_key=settings.api_key.get_secret_value() if settings.api_key else None,
+        api_key=api_key,
         supports_logprobs=settings.supports_logprobs,
         max_tokens_param=settings.max_tokens_param,
     )
@@ -165,7 +177,11 @@ def _lock(args: argparse.Namespace) -> int:
 
 
 def _common(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--provider", choices=["fake", "openai"], help="default: LLM_DECIDE_PROVIDER")
+    p.add_argument(
+        "--provider",
+        choices=["fake", "openai", "anthropic"],
+        help="default: LLM_DECIDE_PROVIDER",
+    )
     p.add_argument("--model", help="default: LLM_DECIDE_MODEL")
     p.add_argument("--method", choices=["auto", "logprobs", "sampling"], default="auto")
     p.add_argument("--samples", type=int, default=20)
