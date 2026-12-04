@@ -5,6 +5,8 @@ Installed with the `otel` extra: `pip install "llm-decide[otel]"`.
 
 Nothing here hand-writes a span:
 - the OpenAI adapter is traced by the official `opentelemetry-instrumentation-openai-v2`;
+- the Anthropic adapter is traced by the `anthropic` SDK itself, which emits one GenAI `chat` span
+  per request (named `anthropic.messages.create`) with the request as actually sent;
 - any other provider (the fake, or your own `ChatProvider`) is wrapped in `TracedProvider`, which
   drives the maintained `opentelemetry-util-genai` handler that emits `chat {model}` spans and the
   `gen_ai.client.*` metrics.
@@ -131,6 +133,11 @@ class Telemetry:
                 )
                 self._instrumented_openai = True
             return provider
+        if provider.name == "anthropic":  # the Anthropic SDK emits its own spans; route them here
+            from llm_decide.adapters.anthropic_messages import AnthropicMessagesProvider
+
+            if isinstance(provider, AnthropicMessagesProvider):
+                return provider.with_tracer_provider(self.tracer_provider)
         handler = TelemetryHandler(
             tracer_provider=self.tracer_provider,
             meter_provider=self.meter_provider,
