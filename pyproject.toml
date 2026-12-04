@@ -1,6 +1,6 @@
 [project]
 name = "llm-decide"
-version = "0.3.0"
+version = "0.4.0"
 description = "Ask a model a typed question and get probabilities, not prose."
 readme = "README.md"
 license = "MIT"

@@ -1,3 +1,14 @@
+## [0.4.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.3.0...v0.4.0) (2026-12-04)
+
+### Features
+
+* Anthropic Messages adapter on the sampling path, --provider anthropic ([2a78759](https://github.com/issamYahiaoui/llm-decide/commit/2a787593ad7534447c59e844330ce4c8598c2651))
+* route the Anthropic SDK's own GenAI spans to the configured tracer ([fe5418b](https://github.com/issamYahiaoui/llm-decide/commit/fe5418be3e7168308d681ac243d43219289fcf2a))
+
+### Bug Fixes
+
+* refresh the shared stylesheet for stronger chip borders and a drawn select arrow ([db4a113](https://github.com/issamYahiaoui/llm-decide/commit/db4a113292a11bd997742861757c38fd7fe3b0e0))
+
 ## [0.3.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.2.0...v0.3.0) (2026-12-03)
 
 ### Features
