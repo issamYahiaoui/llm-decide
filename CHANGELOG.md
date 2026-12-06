@@ -1,3 +1,9 @@
+## [0.4.1](https://github.com/issamYahiaoui/llm-decide/compare/v0.4.0...v0.4.1) (2026-12-06)
+
+### Bug Fixes
+
+* take the shared stylesheet with the violet accent ([daa3d2f](https://github.com/issamYahiaoui/llm-decide/commit/daa3d2f6863ad8926d7f87db813e5715cfc94cd8))
+
 ## [0.4.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.3.0...v0.4.0) (2026-12-04)
 
 ### Features
