@@ -69,20 +69,29 @@ The fixture distributions are scripted, not a real model's, so this measures the
 sampling estimate adds noise on top of the same underlying distribution), not any model.
 Reproduce with `make bench`; the numbers below are generated from `bench/results.json`.
 
+The real-model row comes from `make calibrate-real`: CI runs the same fixtures against an
+OpenAI-compatible model when the `OPENAI_API_KEY` secret is set, uploads the HTML report as the
+`calibration-real` artifact, and each release records the model, date, commit and ECE from that run
+in `bench/calibration-real.json`, which the table is generated from. The release notes carry the
+report. The model is the `CALIBRATION_MODEL` repository variable (default `gpt-4.1-mini`); set
+`CALIBRATION_SUPPORTS_LOGPROBS=false` for one without log-probabilities. Only aggregate numbers are
+kept, never review text or answers.
+
 ## By the numbers
 
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
 | Source code | 1710 lines of Python | `scc src`, code lines only |
-| Test code | 1116 lines of Python | `scc tests`, code lines only |
-| Tests | 97 tests, 96.7% line coverage, 7.74 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Test code | 1279 lines of Python | `scc tests`, code lines only |
+| Tests | 101 tests, 96.9% line coverage, 6.41 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 41.8 KB | `uv build --wheel` |
+| Wheel size | 42.2 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
 | Calibration error (ECE) | log-probabilities 0.0593, sampling n=20 0.1394 | 40 labelled reviews with scripted (not real) model distributions; sampling is the mean over 10 seeds |
+| Calibration error (ECE), real model | not measured yet | CI runs `make calibrate-real` when the `OPENAI_API_KEY` secret is set |
 <!-- NUMBERS:END -->
 
 `make stats` and `make bench` regenerate this table; CI fails if it is out of date.
@@ -120,7 +129,7 @@ flowchart LR
   `load_verified`, and in CI. Every `Decision` carries set, version and fingerprint.
 - **Calibration report.** `llm-decide calibrate` runs a labelled JSONL fixture set and writes a
   self-contained HTML report with a reliability curve, ECE, MCE and Brier score. CI uploads it as
-  an artifact on every run.
+  an artifact on every run, and a real-model report as well when a key is configured.
 - **Judge for [`agent-trajectory-evals`](https://github.com/issamYahiaoui/agent-trajectory-evals).**
   `TrajectoryJudge` validates a C1 trajectory, renders it, and asks a yes/no question from a
   versioned set: `judge.judge_sync(trajectory).passed`.
@@ -159,6 +168,9 @@ OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a t
   by the `anthropic` SDK's own spans; other providers go
   through the `opentelemetry-util-genai` handler. Off unless an OTLP endpoint is set; prompts are
   never recorded.
+- **Real-model numbers only from CI** ([ADR 0009](docs/adr/0009-real-model-calibration-in-ci.md)).
+  The real-model calibration row is written by a release from a CI run on a commit that passed,
+  never by hand, and a run with any failed item records nothing.
 
 ## Comparison with existing tools
 
@@ -178,8 +190,9 @@ OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a t
 - As ground truth. A well-calibrated 0.9 is still wrong one time in ten; read the report.
 
 > [!NOTE]
-> The calibration numbers in this README come from scripted fixture distributions. Run
-> `llm-decide calibrate --provider openai` on your own labelled set to judge a real model.
+> 40 labelled reviews is a small set: the real-model row shows how one model behaves on these
+> reviews, not on your task. Run `llm-decide calibrate --provider openai` on your own labelled set
+> to judge a model for your use.
 
 ## Contributing
 
