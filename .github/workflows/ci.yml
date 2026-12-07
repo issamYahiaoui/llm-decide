@@ -46,6 +46,46 @@ jobs:
       - name: Build wheel and sdist
         run: uv build
 
+  calibrate-real:
+    # The same labelled fixtures against a real model. Runs only when the OPENAI_API_KEY secret is
+    # set (forks never get it) and is skipped with a notice otherwise. The model and whether it
+    # returns log-probabilities come from the CALIBRATION_MODEL and CALIBRATION_SUPPORTS_LOGPROBS
+    # repository variables. The release workflow records the result in the README table.
+    runs-on: ubuntu-latest
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - name: Skip when OPENAI_API_KEY is absent
+        id: key
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::notice title=Real-model calibration skipped::OPENAI_API_KEY is not set"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: astral-sh/setup-uv@v6
+        if: steps.key.outputs.present == 'true'
+      - run: uv sync --all-extras --locked
+        if: steps.key.outputs.present == 'true'
+      - name: Calibrate the real model
+        if: steps.key.outputs.present == 'true'
+        env:
+          LLM_DECIDE_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_DECIDE_MODEL: ${{ vars.CALIBRATION_MODEL || 'gpt-4.1-mini' }}
+          LLM_DECIDE_SUPPORTS_LOGPROBS: ${{ vars.CALIBRATION_SUPPORTS_LOGPROBS || 'true' }}
+        run: make calibrate-real
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: calibration-real
+          path: |
+            build/calibration-real.html
+            build/calibration-real.json
+            bench/calibration-real.json
+
   numbers:
     runs-on: ubuntu-latest
     steps:

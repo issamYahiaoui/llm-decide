@@ -1,4 +1,7 @@
-"""Render the README "By the numbers" table from bench/stats.json and bench/results.json.
+"""Render the README "By the numbers" table from the JSON files in bench/.
+
+bench/stats.json and bench/results.json are always present; bench/calibration-real.json exists
+once CI has run a real-model calibration.
 
 uv run python scripts/numbers_table.py           # rewrite the block in README.md
 uv run python scripts/numbers_table.py --check   # fail if README.md is out of date
@@ -24,7 +27,32 @@ def _load(name: str) -> dict[str, Any]:
     return json.loads((ROOT / "bench" / name).read_text())
 
 
-def render(stats: dict[str, Any], bench: dict[str, Any]) -> str:
+def load_optional(name: str) -> dict[str, Any] | None:
+    path = ROOT / "bench" / name
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def real_calibration_row(real: dict[str, Any] | None) -> tuple[str, str, str]:
+    """The real-model row, from bench/calibration-real.json written by the CI calibration job."""
+    label = "Calibration error (ECE), real model"
+    if real is None:
+        return (
+            label,
+            "not measured yet",
+            "CI runs `make calibrate-real` when the `OPENAI_API_KEY` secret is set",
+        )
+    failed = f", {real['failures']} failed" if real["failures"] else ""
+    return (
+        label,
+        f"{real['ece']} ({real['model']}, {real['method']})",
+        f"`make calibrate-real` in CI on the same {real['items']} labelled reviews{failed}; "
+        f"MCE {real['max_calibration_error']}, Brier {real['brier']}, accuracy "
+        f"{real['accuracy']}; {real['requests']} requests; commit `{real['commit']}`, "
+        f"{real['date']}",
+    )
+
+
+def render(stats: dict[str, Any], bench: dict[str, Any], real: dict[str, Any] | None = None) -> str:
     t = stats["tests"]
     lp, sp = bench["paths"]["logprobs"], bench["paths"]["sampling"]
     cal = bench["calibration"]
@@ -75,6 +103,7 @@ def render(stats: dict[str, Any], bench: dict[str, Any]) -> str:
             f"{cal['fixture_items']} labelled reviews with scripted (not real) model "
             "distributions; sampling is the mean over 10 seeds",
         ),
+        real_calibration_row(real),
     ]
     lines = ["| Metric | Value | How it was measured |", "|---|---|---|"]
     lines += [f"| {a} | {b} | {c} |" for a, b, c in rows]
@@ -95,7 +124,9 @@ def main() -> int:
     stats = _load("stats.json")
     readme_path = ROOT / "README.md"
     readme = readme_path.read_text()
-    updated = splice(readme, render(stats, _load("results.json")))
+    updated = splice(
+        readme, render(stats, _load("results.json"), load_optional("calibration-real.json"))
+    )
     if not args.check:
         readme_path.write_text(updated)
         return 0

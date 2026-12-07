@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_playground import main as build_playground  # noqa: E402
-from numbers_table import render  # noqa: E402
+from numbers_table import load_optional, render  # noqa: E402
 
 from llm_decide.adapters.html_report import Chrome, render_report  # noqa: E402
 from llm_decide.application.calibrate import CalibrationRun  # noqa: E402
@@ -92,7 +92,10 @@ def main() -> None:
     match = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)
     version = match.group(1) if match else "dev"
     parts = chrome(version)
-    values = {"NUMBERS": table_html(render(stats, bench)), "VERSION": version}
+    values = {
+        "NUMBERS": table_html(render(stats, bench, load_optional("calibration-real.json"))),
+        "VERSION": version,
+    }
     (DIST / "index.html").write_text(page(ROOT / "site/index.template.html", parts, values))
     (DIST / "404.html").write_text(page(ROOT / "site/404.html", parts, values))
     run = CalibrationRun.model_validate_json((ROOT / "build/calibration.json").read_text())

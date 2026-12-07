@@ -3,7 +3,7 @@ UV ?= uv
 RUN := $(UV) run
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: install dev lint format typecheck test lock calibrate stats bench numbers-check demo site ink e2e docker clean
+.PHONY: install dev lint format typecheck test lock calibrate calibrate-real stats bench numbers-check demo site ink e2e docker clean
 
 install:
 	$(UV) sync --all-extras
@@ -31,6 +31,14 @@ lock:
 calibrate:
 	$(RUN) llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
 		--out build/calibration.html --json build/calibration.json
+
+# Real model, same fixtures: needs LLM_DECIDE_API_KEY and LLM_DECIDE_MODEL (see .env.example).
+# Records the aggregate numbers in bench/calibration-real.json and regenerates the README table.
+calibrate-real:
+	$(RUN) llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
+		--provider openai --out build/calibration-real.html --json build/calibration-real.json
+	$(RUN) python scripts/record_real_calibration.py build/calibration-real.json --provider openai
+	$(RUN) python scripts/numbers_table.py
 
 bench:
 	$(RUN) python bench/run.py

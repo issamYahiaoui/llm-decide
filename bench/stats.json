@@ -3,16 +3,16 @@
     "Python": 1710
   },
   "loc_tests": {
-    "Python": 1116
+    "Python": 1279
   },
   "tests": {
-    "count": 97,
-    "line_coverage_pct": 96.7,
-    "wall_time_s": 7.74
+    "count": 101,
+    "line_coverage_pct": 96.9,
+    "wall_time_s": 6.41
   },
   "runtime_dependencies": [
     "pydantic>=2.11",
     "pydantic-settings>=2.10"
   ],
-  "wheel_kb": 41.8
+  "wheel_kb": 42.2
 }
