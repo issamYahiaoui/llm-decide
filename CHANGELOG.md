@@ -1,3 +1,9 @@
+## [0.5.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.4.1...v0.5.0) (2026-12-07)
+
+### Features
+
+* record a real-model calibration run in the numbers table ([5664162](https://github.com/issamYahiaoui/llm-decide/commit/566416227018cdb30e0a5d4f3883c9e579bed703))
+
 ## [0.4.1](https://github.com/issamYahiaoui/llm-decide/compare/v0.4.0...v0.4.1) (2026-12-06)
 
 ### Bug Fixes
