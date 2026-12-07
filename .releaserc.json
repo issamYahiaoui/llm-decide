@@ -22,6 +22,8 @@
       {
         "assets": [
           "CHANGELOG.md",
+          "README.md",
+          "bench/calibration-real.json",
           "pyproject.toml",
           "uv.lock",
           "src/llm_decide/__init__.py",
@@ -37,6 +39,10 @@
       {
         "assets": [
           { "path": "build/calibration.html", "label": "Calibration report (HTML)" },
+          {
+            "path": "build/calibration-real.html",
+            "label": "Calibration report, real model (HTML)"
+          },
           { "path": "docs/walkthrough.mp4", "label": "Walkthrough video" }
         ]
       }

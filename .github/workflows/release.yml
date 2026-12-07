@@ -9,6 +9,7 @@ on:
     branches: [main]
 
 permissions:
+  actions: read
   contents: write
   issues: write
   pull-requests: write
@@ -50,6 +51,19 @@ jobs:
           if [ -z "$(git tag --list 'v*')" ]; then
             git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD | tail -1)"
             git push origin v0.0.0
+          fi
+      - name: Take the real-model calibration from the CI run, when it ran
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          dir=build/calibration-real-artifact
+          if gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n calibration-real -D "$dir"; then
+            cp "$dir/bench/calibration-real.json" bench/calibration-real.json
+            cp "$dir/build/calibration-real.html" build/calibration-real.html
+            uv run python scripts/numbers_table.py
+          else
+            echo "::notice title=No real-model calibration::the CI run did not produce one"
           fi
       - id: before
         run: echo "tag=$(git describe --tags --abbrev=0 --match 'v*')" >> "$GITHUB_OUTPUT"
