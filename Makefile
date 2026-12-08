@@ -3,7 +3,7 @@ UV ?= uv
 RUN := $(UV) run
 export PATH := $(HOME)/go/bin:$(PATH)
 
-.PHONY: install dev lint format typecheck test lock calibrate calibrate-real stats bench numbers-check demo site ink e2e docker clean
+.PHONY: install dev lint format typecheck test lock calibrate temperature calibrate-real stats bench numbers-check demo site ink e2e docker clean
 
 install:
 	$(UV) sync --all-extras
@@ -30,7 +30,13 @@ lock:
 
 calibrate:
 	$(RUN) llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
+		--fit-temperature --temperatures build/temperatures.json \
 		--out build/calibration.html --json build/calibration.json
+
+# Fit the temperature for the fake judge and store it next to the question sets.
+temperature:
+	$(RUN) llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
+		--fit-temperature
 
 # Real model, same fixtures: needs LLM_DECIDE_API_KEY and LLM_DECIDE_MODEL (see .env.example).
 # Records the aggregate numbers in bench/calibration-real.json and regenerates the README table.

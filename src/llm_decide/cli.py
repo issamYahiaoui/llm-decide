@@ -19,23 +19,27 @@ from llm_decide.adapters.files import (
     load_lock,
     load_question_set,
     load_script,
+    load_temperatures,
     load_verified,
     save_lock,
+    save_temperatures,
 )
 from llm_decide.adapters.html_report import render_report
-from llm_decide.application.calibrate import CalibrationRun, calibrate
+from llm_decide.application.calibrate import CalibrationRun, calibrate, with_fitted_temperature
 from llm_decide.application.decide import DecideOptions, Decider
 from llm_decide.application.ports import ChatProvider
 from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
-from llm_decide.domain.outcome import QuestionRef
+from llm_decide.domain.outcome import Decision, QuestionRef
 from llm_decide.domain.question_set import QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Scale, YesNo
+from llm_decide.domain.temperature import TemperatureMismatchError, scale_distribution
 from llm_decide.terminal import format_calibration, format_outcome
 
 if TYPE_CHECKING:
     from llm_decide.adapters.otel import Telemetry
 
 DEFAULT_LOCK = Path("questions/questions.lock.json")
+DEFAULT_TEMPERATURES = Path("questions/temperatures.json")
 
 
 def make_telemetry() -> Telemetry | None:
@@ -123,11 +127,34 @@ def _traced(provider: ChatProvider, telemetry: Telemetry | None) -> ChatProvider
 async def _ask(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
     question, ref = _question(args)
     settings = _settings(args)
+    # look the temperature up first, so a missing one costs no provider call
+    temperature = (
+        _fitted_temperature(ref, settings.model, Path(args.temperatures))
+        if args.calibrated
+        else None
+    )
     provider = _traced(make_provider(settings), telemetry)
     decider = Decider(provider, settings.model, _options(args))
     outcome = await decider.decide(question, args.subject, ref)
-    print(outcome.model_dump_json(indent=2) if args.json else format_outcome(question, outcome))
+    if temperature is not None and isinstance(outcome, Decision):
+        outcome = outcome.model_copy(
+            update={"distribution": scale_distribution(outcome.distribution, temperature)}
+        )
+    if args.json:
+        print(outcome.model_dump_json(indent=2))
+    else:
+        print(format_outcome(question, outcome))
+        if temperature is not None:
+            print(f"  calibrated with temperature {temperature:.3f} ({args.temperatures})")
     return 0 if outcome.ok else 1
+
+
+def _fitted_temperature(ref: QuestionRef | None, model: str, path: Path) -> float:
+    """The temperature fitted for this question set version and model."""
+    if ref is None or ref.question_set is None:
+        raise SystemExit("--calibrated needs a question from --set")
+    set_key = f"{ref.question_set}@{ref.version}"
+    return load_temperatures(path).lookup(set_key, ref.fingerprint or "", model).temperature
 
 
 async def _run_calibration(args: argparse.Namespace, telemetry: Telemetry | None) -> CalibrationRun:
@@ -142,6 +169,14 @@ async def _run_calibration(args: argparse.Namespace, telemetry: Telemetry | None
 
 def _calibrate(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
     run = asyncio.run(_run_calibration(args, telemetry))
+    if args.fit_temperature:
+        run = with_fitted_temperature(run)
+        path = Path(args.temperatures)
+        table = load_temperatures(path).with_fit(
+            run.question_set, run.model, run.stored_temperature()
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        save_temperatures(table, path)
     if telemetry:
         from llm_decide.adapters.vcs import current_commit
 
@@ -151,6 +186,8 @@ def _calibrate(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(render_report(run))
         print(f"report: {args.out}")
+    if run.temperature:
+        print(f"temperature: {args.temperatures}")
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         dump_json(run.model_dump(mode="json"), Path(args.json))
@@ -207,6 +244,12 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--set", help="question set TOML")
     ask.add_argument("--question", help="question id within --set")
     ask.add_argument("--json", action="store_true")
+    ask.add_argument(
+        "--calibrated",
+        action="store_true",
+        help="apply the temperature fitted for this question set version and model",
+    )
+    ask.add_argument("--temperatures", default=str(DEFAULT_TEMPERATURES))
     _common(ask)
 
     cal = sub.add_parser("calibrate", help="calibration report on a labelled fixture set")
@@ -214,6 +257,16 @@ def build_parser() -> argparse.ArgumentParser:
     cal.add_argument("--set", required=True)
     cal.add_argument("--out", help="write the HTML report here")
     cal.add_argument("--json", help="write the raw run as JSON here")
+    cal.add_argument(
+        "--fit-temperature",
+        action="store_true",
+        help="fit a temperature on the fixtures, report ECE before and after, and store it",
+    )
+    cal.add_argument(
+        "--temperatures",
+        default=str(DEFAULT_TEMPERATURES),
+        help="where fitted temperatures are stored, by question set version and model",
+    )
     _common(cal)
 
     lock = sub.add_parser("lock", help="record or check question set fingerprints")
@@ -240,7 +293,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _run(command: Callable[[], int]) -> int:
     try:
         return command()
-    except (QuestionSetDriftError, ValidationError, KeyError, OSError) as exc:
+    except (
+        QuestionSetDriftError,
+        TemperatureMismatchError,
+        ValidationError,
+        KeyError,
+        ValueError,
+        OSError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
