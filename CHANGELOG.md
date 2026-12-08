@@ -1,3 +1,10 @@
+## [0.6.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.5.0...v0.6.0) (2026-12-08)
+
+### Features
+
+* **cli:** calibrate --fit-temperature and ask --calibrated ([d3e3693](https://github.com/issamYahiaoui/llm-decide/commit/d3e36939ca18aa5a32f5a618e074ad6e5c5996d2))
+* fit a temperature that calibrates a judge's probabilities ([2f26042](https://github.com/issamYahiaoui/llm-decide/commit/2f260422956e29edeabbf7b5c20c711f55f335f5))
+
 ## [0.5.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.4.1...v0.5.0) (2026-12-07)
 
 ### Features
