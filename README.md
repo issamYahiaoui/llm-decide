@@ -82,11 +82,11 @@ kept, never review text or answers.
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 1710 lines of Python | `scc src`, code lines only |
-| Test code | 1279 lines of Python | `scc tests`, code lines only |
-| Tests | 101 tests, 96.9% line coverage, 6.41 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 2018 lines of Python | `scc src`, code lines only |
+| Test code | 1427 lines of Python | `scc tests`, code lines only |
+| Tests | 117 tests, 96.8% line coverage, 6.4 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 42.2 KB | `uv build --wheel` |
+| Wheel size | 46.4 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -130,6 +130,11 @@ flowchart LR
 - **Calibration report.** `llm-decide calibrate` runs a labelled JSONL fixture set and writes a
   self-contained HTML report with a reliability curve, ECE, MCE and Brier score. CI uploads it as
   an artifact on every run, and a real-model report as well when a key is configured.
+- **Temperature scaling.** `llm-decide calibrate --fit-temperature` fits one temperature that
+  softens an overconfident judge (or sharpens an underconfident one), shows ECE, MCE, Brier and
+  log-likelihood before and after, and stores the value in `questions/temperatures.json` under the
+  question set version and model. `llm-decide ask --calibrated` applies it. The predicted answer
+  never changes, only how sure it is. From Python: `scale_distribution(decision.distribution, t)`.
 - **Judge for [`agent-trajectory-evals`](https://github.com/issamYahiaoui/agent-trajectory-evals).**
   `TrajectoryJudge` validates a C1 trajectory, renders it, and asks a yes/no question from a
   versioned set: `judge.judge_sync(trajectory).passed`.
@@ -171,6 +176,11 @@ OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a t
 - **Real-model numbers only from CI** ([ADR 0009](docs/adr/0009-real-model-calibration-in-ci.md)).
   The real-model calibration row is written by a release from a CI run on a commit that passed,
   never by hand, and a run with any failed item records nothing.
+
+- **One temperature, keyed by set version and model**
+  ([ADR 0010](docs/adr/0010-temperature-scaling.md)). One parameter cannot overfit 40 items the
+  way binning would, and it never flips an answer. A value fitted on other questions or another
+  model is refused, not silently reused. The report's after column is in-sample.
 
 ## Comparison with existing tools
 
