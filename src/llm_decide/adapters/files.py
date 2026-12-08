@@ -1,4 +1,4 @@
-"""Read and write question sets (TOML), the question lock (JSON) and fixtures (JSONL)."""
+"""Read and write question sets (TOML), the question lock and temperatures (JSON), fixtures."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pydantic import ConfigDict, TypeAdapter
 from llm_decide.adapters.fake import Scripted
 from llm_decide.application.calibrate import LabelledItem
 from llm_decide.domain.question_set import QuestionLock, QuestionSet
+from llm_decide.domain.temperature import TemperatureTable
 
 
 class Fixture(LabelledItem):
@@ -44,6 +45,20 @@ def load_lock(path: str | Path) -> QuestionLock:
 
 def save_lock(lock: QuestionLock, path: str | Path) -> None:
     ordered = QuestionLock(sets=dict(sorted(lock.sets.items())))
+    Path(path).write_text(ordered.model_dump_json(indent=2) + "\n")
+
+
+def load_temperatures(path: str | Path) -> TemperatureTable:
+    path = Path(path)
+    if not path.exists():
+        return TemperatureTable()
+    return TemperatureTable.model_validate_json(path.read_text())
+
+
+def save_temperatures(table: TemperatureTable, path: str | Path) -> None:
+    ordered = TemperatureTable(
+        sets={k: dict(sorted(v.items())) for k, v in sorted(table.sets.items())}
+    )
     Path(path).write_text(ordered.model_dump_json(indent=2) + "\n")
 
 

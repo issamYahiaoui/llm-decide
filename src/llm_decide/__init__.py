@@ -2,7 +2,13 @@
 
 from llm_decide.adapters.fake import FakeProvider, Scripted
 from llm_decide.adapters.trajectory_judge import JudgeVerdict, Trajectory, TrajectoryJudge
-from llm_decide.application.calibrate import CalibrationRun, LabelledItem, calibrate
+from llm_decide.application.calibrate import (
+    CalibrationRun,
+    LabelledItem,
+    TemperatureFit,
+    calibrate,
+    with_fitted_temperature,
+)
 from llm_decide.application.decide import DecideOptions, Decider, DecisionRequest
 from llm_decide.application.ports import ChatProvider, Completion, CompletionRequest, ProviderError
 from llm_decide.domain.calibration import CalibrationSummary, Prediction, summarise
@@ -17,6 +23,14 @@ from llm_decide.domain.outcome import (
 )
 from llm_decide.domain.question_set import QuestionLock, QuestionSet, QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Question, Scale, YesNo
+from llm_decide.domain.temperature import (
+    StoredTemperature,
+    TemperatureMismatchError,
+    TemperatureTable,
+    fit_temperature,
+    scale_distribution,
+    scale_probabilities,
+)
 
 __version__ = "0.5.0"
 
@@ -48,11 +62,19 @@ __all__ = [
     "QuestionSetDriftError",
     "Scale",
     "Scripted",
+    "StoredTemperature",
+    "TemperatureFit",
+    "TemperatureMismatchError",
+    "TemperatureTable",
     "Trajectory",
     "TrajectoryJudge",
     "Usage",
     "YesNo",
     "__version__",
     "calibrate",
+    "fit_temperature",
+    "scale_distribution",
+    "scale_probabilities",
     "summarise",
+    "with_fitted_temperature",
 ]

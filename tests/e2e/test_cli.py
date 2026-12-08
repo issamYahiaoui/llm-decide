@@ -83,3 +83,53 @@ def test_calibrate_with_fake_script_keeps_fixture_answers(workdir: Path, root: P
     args = ["calibrate", "fixtures/calibration.jsonl", "--set", "questions/reviews.toml"]
     assert main([*args, "--fake-script", script, "--json", "out/run.json"]) == 0
     assert json.loads((workdir / "out/run.json").read_text())["failures"] == []
+
+
+CALIBRATE = ["calibrate", "fixtures/calibration.jsonl", "--set", "questions/reviews.toml"]
+
+
+def test_fit_temperature_reports_and_stores_it(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["--fit-temperature", "--temperatures", "out/t.json", "--out", "out/report.html"]
+    assert main([*CALIBRATE, *args]) == 0
+    out = capsys.readouterr().out
+    assert "temperature 1.568" in out
+    assert "ECE    0.059 -> 0.064" in out
+    assert "Temperature scaling" in (workdir / "out/report.html").read_text()
+    stored = json.loads((workdir / "out/t.json").read_text())["sets"]["reviews@1.0.0"]["fake-1"]
+    assert stored["temperature"] == pytest.approx(1.5675, abs=1e-4)
+    assert stored["items"] == 40
+
+
+def test_committed_temperature_matches_a_fresh_fit(workdir: Path, root: Path) -> None:
+    assert main([*CALIBRATE, "--fit-temperature", "--temperatures", "out/t.json"]) == 0
+    fresh = json.loads((workdir / "out/t.json").read_text())
+    committed = json.loads((root / "questions/temperatures.json").read_text())
+    assert committed.keys() == fresh.keys()
+    for key, models in fresh["sets"].items():
+        for model, values in models.items():
+            stored = committed["sets"][key][model]
+            assert stored.keys() == values.keys()
+            for field, value in values.items():
+                expected = pytest.approx(value, rel=1e-9) if isinstance(value, float) else value
+                assert stored[field] == expected, f"{key} {model} {field}: run `make temperature`"
+
+
+def test_ask_calibrated_applies_the_stored_temperature(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ask = ["ask", "Sturdy, quiet.", "--set", "questions/reviews.toml", "--question", "positive"]
+    assert main([*ask, "--json"]) == 0
+    raw = json.loads(capsys.readouterr().out)["distribution"]["probabilities"]["no"]
+    assert main([*ask, "--json", "--calibrated"]) == 0
+    calibrated = json.loads(capsys.readouterr().out)["distribution"]["probabilities"]["no"]
+    assert 0.5 < calibrated < raw  # a temperature above 1 softens, the answer stays "no"
+
+
+def test_ask_calibrated_without_a_fit_fails_before_calling(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ask = ["ask", "x", "--set", "questions/reviews.toml", "--question", "positive"]
+    assert main([*ask, "--calibrated", "--model", "unfitted"]) == 2
+    assert "no fitted temperature" in capsys.readouterr().err

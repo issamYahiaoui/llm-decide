@@ -63,6 +63,16 @@ def format_calibration(run: CalibrationRun) -> str:
                 f"{b.low:.1f}-{b.high:.1f}     {b.count:5d}  {b.mean_confidence:6.2f}  "
                 f"{b.accuracy:8.2f}  {_bar(b.accuracy, 20)}"
             )
+    if run.temperature:
+        t, after = run.temperature, run.temperature.summary
+        lines += [
+            "",
+            f"temperature {t.temperature:.3f}, fitted on these {s.items} items (in-sample)",
+            f"  ECE    {s.ece:.3f} -> {after.ece:.3f}",
+            f"  MCE    {s.max_calibration_error:.3f} -> {after.max_calibration_error:.3f}",
+            f"  Brier  {s.brier:.3f} -> {after.brier:.3f}",
+            f"  NLL    {t.nll_before:.3f} -> {t.nll_after:.3f}",
+        ]
     if run.failures:
         lines.append(f"{len(run.failures)} failure(s)")
     return "\n".join(lines)

@@ -1,0 +1,16 @@
+{
+  "sets": {
+    "reviews@1.0.0": {
+      "fake-1": {
+        "temperature": 1.567535123288795,
+        "fingerprint": "sha256:6de1e802a43c7560fddd3064b02e4b91987b784a3a8be9779eb19082bd936a3a",
+        "method": "logprobs",
+        "items": 40,
+        "ece_before": 0.05933500000000004,
+        "ece_after": 0.06400197724793047,
+        "nll_before": 0.5477678264914077,
+        "nll_after": 0.5136672796143273
+      }
+    }
+  }
+}

@@ -54,6 +54,7 @@ _CSS = """
 .report > .section { margin-block-start: 88px; }
 .report .section > h2 + * { margin-block-start: 12px; }
 .report .section > h2 + .intro + * { margin-block-start: 24px; }
+.report .section > .block + .chart { margin-block-start: 24px; }
 .report .intro { max-width: 60ch; color: var(--ink-secondary); }
 .report .meta { overflow-wrap: anywhere; }
 .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:16px; }
@@ -146,6 +147,34 @@ def _table(caption: str, head: list[tuple[str, str]], rows: str) -> str:
     )
 
 
+def _temperature_section(run: CalibrationRun) -> str:
+    if run.temperature is None:
+        return ""
+    t, before, after = run.temperature, run.summary, run.temperature.summary
+    rows = "".join(
+        f'<tr><td>{name}</td><td class="num">{a:.3f}</td><td class="num">{b:.3f}</td></tr>'
+        for name, a, b in (
+            ("expected calibration error", before.ece, after.ece),
+            ("max calibration error", before.max_calibration_error, after.max_calibration_error),
+            ("Brier score", before.brier, after.brier),
+            ("negative log-likelihood", t.nll_before, t.nll_after),
+        )
+    )
+    table = _table(
+        f"temperature {t.temperature:.3f}",
+        [("metric", ""), ("before", "num"), ("after", "num")],
+        rows,
+    )
+    return (
+        '<section class="section"><h2>Temperature scaling</h2><p class="intro">'
+        f"One temperature, {t.temperature:.3f}, fitted to minimise the log-likelihood of the "
+        f"labels. {'Above 1 it softens' if t.temperature > 1 else 'Below 1 it sharpens'} every "
+        "probability; the predicted key and accuracy do not change. It was fitted on these "
+        f"same {before.items} items, so the after column is in-sample.</p>{table}"
+        f'<div class="chart">{reliability_svg(after.bins)}</div></section>'
+    )
+
+
 def render_report(
     run: CalibrationRun, title: str = "Calibration report", chrome: Chrome | None = None
 ) -> str:
@@ -216,6 +245,7 @@ Point size is the number of items in the bin.</p>
 <p class="intro">Every labelled item: the predicted key, its probability and whether it matched.</p>
 {items_table}
 </section>
+{_temperature_section(run)}
 {failure_section}
 </main>{chrome.footer if chrome else ""}</body></html>
 """
