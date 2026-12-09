@@ -1,3 +1,12 @@
+## [0.7.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.6.0...v0.7.0) (2026-12-09)
+
+### Features
+
+* **cli:** --method likelihood ([afc6180](https://github.com/issamYahiaoui/llm-decide/commit/afc6180b023d855d41cdf1371655d029c9bfb855))
+* label scorer over OpenAI-compatible completions with echoed logprobs ([508cabe](https://github.com/issamYahiaoui/llm-decide/commit/508cabe17b1adeb6abfa71671827f8031a783ecc))
+* one_of takes up to 100 options and label likelihood distributions ([134baec](https://github.com/issamYahiaoui/llm-decide/commit/134baec0583cc504af265a93ab6040d5a2c3ae9c))
+* score options by full label likelihood through a LabelScorer port ([b3415bf](https://github.com/issamYahiaoui/llm-decide/commit/b3415bf3106dbb162fab5e35ef4f6aa748e9ce40))
+
 ## [0.6.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.5.0...v0.6.0) (2026-12-08)
 
 ### Features
