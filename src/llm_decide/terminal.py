@@ -27,11 +27,13 @@ def format_outcome(question: YesNo | OneOf | Scale, outcome: Outcome) -> str:
             i = d.intervals[key]
             interval = f"  [{i.low:.2f}, {i.high:.2f}]"
         lines.append(f"{mark} {label_for(question, key):<{width}}  {_bar(p)}  {p:6.1%}{interval}")
-    how = (
-        f"log-probabilities, {d.coverage:.1%} of mass on valid keys"
-        if d.method == "logprobs"
-        else f"sampling, n={d.samples}, 95% Wilson intervals"
-    )
+    match d.method:
+        case "logprobs":
+            how = f"log-probabilities, {d.coverage:.1%} of mass on valid keys"
+        case "likelihood":
+            how = f"label likelihood, {d.coverage:.1%} of mass on the full labels"
+        case "sampling":
+            how = f"sampling, n={d.samples}, 95% Wilson intervals"
     if isinstance(question, Scale):
         lines.append(f"  expected score {d.expected():.2f}")
     u = outcome.usage
