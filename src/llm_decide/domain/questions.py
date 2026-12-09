@@ -7,7 +7,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-MAX_OPTIONS = 20  # providers return at most 20 alternatives per token position
+# First-token log-probabilities cover at most 20 alternatives per position, so a question with
+# more options than this is decided by sampling or by label likelihood instead.
+MAX_KEY_OPTIONS = 20
+MAX_OPTIONS = 100  # one_of options; label likelihood scores every one of them
 
 
 class _QuestionBase(BaseModel):
@@ -30,7 +33,7 @@ class YesNo(_QuestionBase):
 
 
 class OneOf(_QuestionBase):
-    """Pick one of N options. Keys are the letters A, B, C... so each answer is one token."""
+    """Pick one of N options. Keys are the letters A, B, C..., then AA, AB... past Z."""
 
     kind: Literal["one_of"] = "one_of"
     options: tuple[str, ...] = Field(min_length=2, max_length=MAX_OPTIONS)
@@ -42,7 +45,7 @@ class OneOf(_QuestionBase):
         return self
 
     def keys(self) -> tuple[str, ...]:
-        return tuple(string.ascii_uppercase[: len(self.options)])
+        return tuple(_letters(i) for i in range(len(self.options)))
 
     def labels(self) -> tuple[str, ...]:
         return self.options
@@ -68,6 +71,16 @@ class Scale(_QuestionBase):
 
     def labels(self) -> tuple[str, ...]:
         return self.keys()
+
+
+def _letters(index: int) -> str:
+    """0 -> A, 25 -> Z, 26 -> AA: spreadsheet column names."""
+    name = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        name = string.ascii_uppercase[rest] + name
+    return name
 
 
 Question = Annotated[YesNo | OneOf | Scale, Field(discriminator="kind")]

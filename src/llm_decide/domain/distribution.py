@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Method = Literal["logprobs", "sampling"]
+Method = Literal["logprobs", "sampling", "likelihood"]
 WILSON_Z_95 = 1.959963984540054
 
 
@@ -31,7 +31,8 @@ class Distribution(BaseModel):
         ge=0.0,
         le=1.0,
         description="logprobs: probability mass the model put on valid keys before "
-        "renormalising. sampling: share of samples that parsed to a valid key.",
+        "renormalising. sampling: share of samples that parsed to a valid key. "
+        "likelihood: probability mass the model put on the full option labels.",
     )
     samples: int | None = Field(default=None, description="valid samples (sampling only)")
     intervals: dict[str, Interval] | None = Field(
@@ -74,6 +75,27 @@ def from_logprobs(alternatives: Mapping[str, float], keys: Sequence[str]) -> Dis
         method="logprobs",
         probabilities={k: v / total for k, v in mass.items()},
         coverage=min(total, 1.0),
+    )
+
+
+def from_label_logprobs(label_logprobs: Sequence[float], keys: Sequence[str]) -> Distribution:
+    """Softmax over the summed log-probability of each option's full label, in key order.
+
+    The sum is the probability of the whole label, so a long label is not favoured or penalised
+    beyond what the model assigns to it. Computed in log space: labels can sit far below e^-30.
+    """
+    if len(label_logprobs) != len(keys):
+        raise ValueError(f"{len(label_logprobs)} label scores for {len(keys)} keys")
+    if not all(math.isfinite(lp) for lp in label_logprobs):
+        raise ValueError("label log-probabilities must be finite")
+    peak = max(label_logprobs)
+    weights = [math.exp(lp - peak) for lp in label_logprobs]
+    total = sum(weights)
+    log_mass = peak + math.log(total)
+    return Distribution(
+        method="likelihood",
+        probabilities={k: w / total for k, w in zip(keys, weights, strict=True)},
+        coverage=min(math.exp(log_mass), 1.0),
     )
 
 

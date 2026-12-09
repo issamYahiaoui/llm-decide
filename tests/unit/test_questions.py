@@ -21,7 +21,7 @@ def test_one_of_rejects_duplicates_and_too_many() -> None:
     with pytest.raises(ValidationError):
         OneOf(id="q", text="?", options=("a", "A "))
     with pytest.raises(ValidationError):
-        OneOf(id="q", text="?", options=tuple(str(i) for i in range(21)))
+        OneOf(id="q", text="?", options=tuple(str(i) for i in range(101)))
 
 
 def test_scale_is_single_digit_and_ordered() -> None:
