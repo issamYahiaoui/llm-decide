@@ -16,7 +16,7 @@ from llm_decide.application.ports import Completion, CompletionRequest, Provider
 from llm_decide.domain.outcome import FailureKind, Usage
 
 
-def _failure_kind(exc: openai.OpenAIError) -> FailureKind:
+def failure_kind(exc: openai.OpenAIError) -> FailureKind:
     match exc:
         case openai.APITimeoutError():
             return FailureKind.TIMEOUT
@@ -78,7 +78,7 @@ class OpenAIChatProvider:
                 seed=request.seed if request.seed is not None else openai.omit,
             )
         except openai.OpenAIError as exc:
-            raise ProviderError(_failure_kind(exc), str(exc)) from exc
+            raise ProviderError(failure_kind(exc), str(exc)) from exc
 
         if not response.choices:
             raise ProviderError(FailureKind.PROVIDER_ERROR, "response had no choices")
