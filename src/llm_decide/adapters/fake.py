@@ -15,7 +15,13 @@ from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict
 
-from llm_decide.application.ports import Completion, CompletionRequest, ProviderError
+from llm_decide.application.ports import (
+    Completion,
+    CompletionRequest,
+    ContinuationScores,
+    ProviderError,
+    ScoreRequest,
+)
 from llm_decide.domain.outcome import FailureKind, Usage
 
 _KEYS_LINE = re.compile(r"Valid answer keys: (.+)\.")
@@ -28,6 +34,8 @@ class Scripted(BaseModel):
       are its logs, samples are drawn from it.
     - `text`: a fixed completion (overrides sampling), e.g. to test unparseable answers.
     - `logprobs`: raw first-token alternatives (overrides `distribution` on the logprob path).
+    - `label_logprobs`: summed log-probability per option label, for label likelihood scoring
+      Every label must be present; a missing one is a provider error.
     - `error`: raise this failure instead of answering.
     """
 
@@ -36,6 +44,7 @@ class Scripted(BaseModel):
     distribution: dict[str, float] | None = None
     text: str | None = None
     logprobs: dict[str, float] | None = None
+    label_logprobs: dict[str, float] | None = None
     error: FailureKind | None = None
 
 
@@ -65,6 +74,7 @@ class FakeProvider:
         self._name = name
         self._draws: dict[str, int] = {}
         self.requests: list[CompletionRequest] = []
+        self.score_requests: list[ScoreRequest] = []
 
     @property
     def name(self) -> str:
@@ -98,6 +108,30 @@ class FakeProvider:
             return Completion(text=top, first_token_logprobs=logprobs, usage=usage)
         text = scripted.text if scripted.text is not None else self._sample(user, request, dist)
         return Completion(text=text, usage=usage)
+
+    async def score(self, request: ScoreRequest) -> ContinuationScores:
+        """Label likelihood: scripted `label_logprobs`, else a hash of the prompt per label."""
+        self.score_requests.append(request)
+        if self._delay_s:
+            await asyncio.sleep(self._delay_s)
+        scripted = self._match(request.prompt)
+        if scripted.error is not None:
+            raise ProviderError(scripted.error, f"scripted {scripted.error}")
+        labels = [c.strip() for c in request.continuations]
+        scores = scripted.label_logprobs or {
+            k: math.log(p) for k, p in _hash_distribution(request.prompt, labels).items()
+        }
+        missing = [label for label in labels if label not in scores]
+        if missing:
+            raise ProviderError(FailureKind.PROVIDER_ERROR, f"no scripted score for {missing}")
+        prompt_tokens = _tokens(request.prompt)
+        return ContinuationScores(
+            logprobs=tuple(scores[label] for label in labels),
+            usage=Usage(
+                requests=1,
+                input_tokens=sum(prompt_tokens + _tokens(c) for c in request.continuations),
+            ),
+        )
 
     def _match(self, user: str) -> Scripted:
         for needle, scripted in self._script.items():

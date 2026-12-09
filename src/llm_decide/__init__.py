@@ -10,7 +10,15 @@ from llm_decide.application.calibrate import (
     with_fitted_temperature,
 )
 from llm_decide.application.decide import DecideOptions, Decider, DecisionRequest
-from llm_decide.application.ports import ChatProvider, Completion, CompletionRequest, ProviderError
+from llm_decide.application.ports import (
+    ChatProvider,
+    Completion,
+    CompletionRequest,
+    ContinuationScores,
+    LabelScorer,
+    ProviderError,
+    ScoreRequest,
+)
 from llm_decide.domain.calibration import CalibrationSummary, Prediction, summarise
 from llm_decide.domain.distribution import Distribution, Interval
 from llm_decide.domain.outcome import (
@@ -40,6 +48,7 @@ __all__ = [
     "ChatProvider",
     "Completion",
     "CompletionRequest",
+    "ContinuationScores",
     "DecideOptions",
     "Decider",
     "Decision",
@@ -50,6 +59,7 @@ __all__ = [
     "FakeProvider",
     "Interval",
     "JudgeVerdict",
+    "LabelScorer",
     "LabelledItem",
     "OneOf",
     "Outcome",
@@ -61,6 +71,7 @@ __all__ = [
     "QuestionSet",
     "QuestionSetDriftError",
     "Scale",
+    "ScoreRequest",
     "Scripted",
     "StoredTemperature",
     "TemperatureFit",
