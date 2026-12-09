@@ -41,6 +41,33 @@ class ProviderError(Exception):
         self.kind = kind
 
 
+class ScoreRequest(BaseModel):
+    """Score each continuation as the text that follows `prompt` (no generation)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: str
+    prompt: str = Field(min_length=1)
+    continuations: tuple[str, ...] = Field(min_length=1)
+
+
+class ContinuationScores(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    logprobs: tuple[float, ...] = Field(
+        description="summed log-probability of each continuation's tokens, in request order"
+    )
+    usage: Usage = Usage(requests=1)
+
+
+class LabelScorer(Protocol):
+    """Optional port for providers that return log-probabilities of prompt tokens."""
+
+    async def score(self, request: ScoreRequest) -> ContinuationScores:
+        """Return one summed log-probability per continuation or raise ProviderError."""
+        ...
+
+
 class ChatProvider(Protocol):
     @property
     def name(self) -> str: ...

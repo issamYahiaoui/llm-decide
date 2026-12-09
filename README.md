@@ -82,11 +82,11 @@ kept, never review text or answers.
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 2018 lines of Python | `scc src`, code lines only |
-| Test code | 1427 lines of Python | `scc tests`, code lines only |
-| Tests | 117 tests, 96.8% line coverage, 6.4 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 2287 lines of Python | `scc src`, code lines only |
+| Test code | 1722 lines of Python | `scc tests`, code lines only |
+| Tests | 139 tests, 96.1% line coverage, 7.7 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 46.4 KB | `uv build --wheel` |
+| Wheel size | 50.7 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -112,14 +112,29 @@ flowchart LR
   P -. timeout, 429, bad output .-> F[DecisionFailure<br/>typed kind, never raised]
 ```
 
-- **Question types.** `YesNo`, `OneOf` (up to 20 options, keyed A to T so every answer is one token)
-  and `Scale` (single digits, 0 to 9). Each is a Pydantic model, so question sets load from TOML.
+- **Question types.** `YesNo`, `OneOf` (up to 100 options, keyed A, B, C..., so every answer is one
+  token up to Z) and `Scale` (single digits, 0 to 9). Each is a Pydantic model, so question sets
+  load from TOML. The first-token path covers up to 20 options; past that, `auto` samples.
 - **Log-probability path.** One request with `max_completion_tokens=1`, `temperature=0` and
   `top_logprobs=20`. Alternatives such as `Yes`, ` yes` and `YES` are merged into the key `yes`.
   `coverage` reports how much of the probability mass landed on valid keys before renormalising.
 - **Sampling fallback.** When the endpoint has no log-probabilities, or none of the top 20 tokens
   is a valid key, it sends `samples` independent requests (default 20) instead of `n`, which newer
   models reject. Each answer key gets a 95% Wilson score interval.
+- **Label likelihood (vLLM).** `--method likelihood` scores each option by its full label instead
+  of a one-letter key, so `billing dispute` and `billing question` are compared as whole phrases.
+  One `/v1/completions` request sends the question followed by each label with `echo`,
+  `max_tokens=0` and `logprobs=1`; the server returns the log-probability of every prompt token and
+  generates nothing. The label's tokens are summed and a softmax over the options gives the
+  distribution; `coverage` is the mass the model put on the full labels. vLLM's OpenAI-compatible
+  server supports this; llama.cpp's server rejects `echo`, so it does not. From Python:
+
+  ```python
+  from llm_decide.adapters.openai_completions import OpenAICompletionsScorer
+
+  scorer = OpenAICompletionsScorer(base_url="http://localhost:8000/v1", api_key="local")
+  decider = Decider(chat_provider, "Qwen/Qwen3-8B", scorer=scorer)  # auto now uses likelihood
+  ```
 - **Never raises.** `decide` returns `Decision` or `DecisionFailure` with a `FailureKind`
   (`timeout`, `rate_limited`, `provider_error`, `connection_error`, `no_valid_answer`,
   `invalid_request`, `unexpected`). Calls run concurrently under one semaphore per event loop.
@@ -148,14 +163,16 @@ flowchart LR
   `telemetry = Telemetry.from_env()`, then `Decider(telemetry.instrument(provider), model)`.
 
 Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
-`application/` (the `ChatProvider` port and the decide and calibrate use cases), `adapters/` (fake,
-OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a thin `cli.py`.
+`application/` (the `ChatProvider` and `LabelScorer` ports and the decide and calibrate use cases),
+`adapters/` (fake, OpenAI-compatible chat and completions, files, HTML report, trajectory judge, OpenTelemetry), and a thin `cli.py`.
 
 ## Design decisions and tradeoffs
 
-- **First token only** ([ADR 0002](docs/adr/0002-first-token-logprobs-and-sampling-fallback.md)).
-  Answer keys are designed to be one token, so one position carries the whole answer. Multi-token
-  labels would need a scored continuation per option, which most chat APIs do not offer.
+- **First token by default** ([ADR 0002](docs/adr/0002-first-token-logprobs-and-sampling-fallback.md)).
+  Answer keys are designed to be one token, so one position carries the whole answer. Full labels
+  need a scored continuation per option, which only completion endpoints that echo prompt
+  log-probabilities offer, so label likelihood is an optional second port
+  ([ADR 0011](docs/adr/0011-label-likelihood.md)).
 - **Sampling is a fallback, not a peer.** It costs N times the requests and adds sampling noise;
   its intervals make that noise visible rather than hiding it.
 - **Fingerprint lock instead of trusting version strings**
@@ -194,7 +211,8 @@ OpenAI-compatible, files, HTML report, trajectory judge, OpenTelemetry), and a t
 ## When not to use this
 
 - Open-ended answers, explanations or extraction: use structured outputs instead.
-- Answers that cannot be keyed as one token per option, or more than 20 options.
+- Many options or long labels on a hosted chat API: without prompt log-probabilities they can only
+  be sampled. Label likelihood needs a server such as vLLM.
 - Reasoning models that hide or do not return log-probabilities and are expensive to sample 20 times.
 - When you need the model to think before answering: a 1-token answer leaves no room for it.
 - As ground truth. A well-calibrated 0.9 is still wrong one time in ten; read the report.

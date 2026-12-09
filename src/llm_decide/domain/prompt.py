@@ -47,3 +47,24 @@ def render(question: YesNo | OneOf | Scale, subject: str) -> tuple[Message, ...]
         Message(role="system", content=_instructions(question)),
         Message(role="user", content=f"{_body(question)}\n\nInput:\n{subject}"),
     )
+
+
+def _scoring_body(question: YesNo | OneOf | Scale) -> str:
+    match question:
+        case YesNo():
+            return f"Question: {question.text}\nAnswer yes or no."
+        case OneOf():
+            lines = [f"- {o}" for o in question.options]
+            return f"Question: {question.text}\nAnswer with one of:\n" + "\n".join(lines)
+        case Scale():
+            return _body(question)
+
+
+def render_for_scoring(question: YesNo | OneOf | Scale, subject: str) -> str:
+    """A plain-text prompt that ends where the answer starts, for scoring each label after it."""
+    return f"{_scoring_body(question)}\n\nInput:\n{subject}\n\nAnswer:"
+
+
+def continuations(question: YesNo | OneOf | Scale) -> tuple[str, ...]:
+    """The text scored after `render_for_scoring`: each label with its leading space."""
+    return tuple(f" {label}" for label in question.labels())

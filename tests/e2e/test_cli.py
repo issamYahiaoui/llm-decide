@@ -133,3 +133,19 @@ def test_ask_calibrated_without_a_fit_fails_before_calling(
     ask = ["ask", "x", "--set", "questions/reviews.toml", "--question", "positive"]
     assert main([*ask, "--calibrated", "--model", "unfitted"]) == 2
     assert "no fitted temperature" in capsys.readouterr().err
+
+
+def test_ask_scores_full_labels(workdir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    script = {
+        "charged twice": {
+            "label_logprobs": {"billing dispute": -0.4, "billing question": -2.0, "other": -5.0}
+        }
+    }
+    (workdir / "script.json").write_text(json.dumps(script))
+    args = ["ask", "I was charged twice.", "--one-of", "Topic?"]
+    args += ["--options", "billing dispute,billing question,other"]
+    code = main([*args, "--method", "likelihood", "--fake-script", "script.json"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "→ billing dispute" in out
+    assert "label likelihood" in out

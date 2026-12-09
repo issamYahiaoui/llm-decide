@@ -4,14 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal
 from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from llm_decide.application.ports import ChatProvider, Completion, CompletionRequest, ProviderError
-from llm_decide.domain.distribution import Distribution, from_logprobs, from_samples, parse_answer
+from llm_decide.application.ports import (
+    ChatProvider,
+    Completion,
+    CompletionRequest,
+    LabelScorer,
+    ProviderError,
+    ScoreRequest,
+)
+from llm_decide.domain.distribution import (
+    Distribution,
+    from_label_logprobs,
+    from_logprobs,
+    from_samples,
+    parse_answer,
+)
 from llm_decide.domain.outcome import (
     Decision,
     DecisionFailure,
@@ -20,9 +33,9 @@ from llm_decide.domain.outcome import (
     QuestionRef,
     Usage,
 )
-from llm_decide.domain.prompt import render
+from llm_decide.domain.prompt import continuations, render, render_for_scoring
 from llm_decide.domain.question_set import QuestionSet
-from llm_decide.domain.questions import OneOf, Scale, YesNo, label_for
+from llm_decide.domain.questions import MAX_KEY_OPTIONS, OneOf, Scale, YesNo, label_for
 
 AnyQuestion = YesNo | OneOf | Scale
 
@@ -30,7 +43,11 @@ AnyQuestion = YesNo | OneOf | Scale
 class DecideOptions(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    method: Literal["auto", "logprobs", "sampling"] = "auto"
+    method: Literal["auto", "logprobs", "sampling", "likelihood"] = Field(
+        default="auto",
+        description="auto: label likelihood when a scorer is given, else first-token "
+        "log-probabilities when the provider has them, else sampling",
+    )
     samples: int = Field(default=20, ge=1, le=1000)
     temperature: float = Field(default=1.0, ge=0.0, le=2.0)
     concurrency: int = Field(default=8, ge=1, description="max provider calls in flight")
@@ -54,14 +71,24 @@ class _Failed(Exception):
 
 
 class Decider:
-    """Runs decisions against a ChatProvider. Methods never raise; failures are values."""
+    """Runs decisions against a ChatProvider. Methods never raise; failures are values.
+
+    `scorer` is optional: an endpoint that returns prompt log-probabilities (vLLM's Completions
+    API with `echo`) can score every option by its full label instead of its first token.
+    """
 
     def __init__(
-        self, provider: ChatProvider, model: str, options: DecideOptions | None = None
+        self,
+        provider: ChatProvider,
+        model: str,
+        options: DecideOptions | None = None,
+        *,
+        scorer: LabelScorer | None = None,
     ) -> None:
         self._provider = provider
         self._model = model
         self._options = options or DecideOptions()
+        self._scorer = scorer
         self._slots: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
             WeakKeyDictionary()
         )
@@ -130,7 +157,19 @@ class Decider:
         self, question: AnyQuestion, subject: str
     ) -> tuple[Distribution, Usage]:
         method = self._options.method
-        if method == "sampling" or (method == "auto" and not self._provider.supports_logprobs):
+        if method == "likelihood" or (method == "auto" and self._scorer is not None):
+            return await self._by_likelihood(question, subject)
+        too_many_keys = len(question.keys()) > MAX_KEY_OPTIONS
+        if method == "logprobs" and too_many_keys:
+            raise _Failed(
+                FailureKind.INVALID_REQUEST,
+                f"log-probabilities cover at most {MAX_KEY_OPTIONS} options; "
+                "use method likelihood or sampling",
+                Usage(),
+            )
+        if method == "sampling" or (
+            method == "auto" and (too_many_keys or not self._provider.supports_logprobs)
+        ):
             return await self._by_sampling(question, subject, Usage())
         dist, usage = await self._by_logprobs(question, subject)
         if dist is not None:
@@ -144,6 +183,10 @@ class Decider:
         return await self._by_sampling(question, subject, usage)
 
     async def _call(self, request: CompletionRequest) -> Completion:
+        return await self._bounded(lambda: self._provider.complete(request))
+
+    async def _bounded[T](self, call: Callable[[], Awaitable[T]]) -> T:
+        """Run one provider call within the concurrency limit and the per-call timeout."""
         loop = asyncio.get_running_loop()
         slots = self._slots.get(loop)
         if slots is None:  # one semaphore per event loop, so sync wrappers can reuse a Decider
@@ -151,11 +194,35 @@ class Decider:
         async with slots:
             try:
                 async with asyncio.timeout(self._options.timeout_s):
-                    return await self._provider.complete(request)
+                    return await call()
             except TimeoutError as exc:
                 raise ProviderError(
                     FailureKind.TIMEOUT, f"no response within {self._options.timeout_s}s"
                 ) from exc
+
+    async def _by_likelihood(
+        self, question: AnyQuestion, subject: str
+    ) -> tuple[Distribution, Usage]:
+        scorer = self._scorer
+        if scorer is None:
+            raise _Failed(
+                FailureKind.INVALID_REQUEST,
+                "method likelihood needs a label scorer: an endpoint with prompt log-probabilities",
+                Usage(),
+            )
+        request = ScoreRequest(
+            model=self._model,
+            prompt=render_for_scoring(question, subject),
+            continuations=continuations(question),
+        )
+        try:
+            scores = await self._bounded(lambda: scorer.score(request))
+        except ProviderError as exc:
+            raise _Failed(exc.kind, str(exc), Usage(requests=1)) from exc
+        try:
+            return from_label_logprobs(scores.logprobs, question.keys()), scores.usage
+        except ValueError as exc:
+            raise _Failed(FailureKind.NO_VALID_ANSWER, str(exc), scores.usage) from exc
 
     async def _by_logprobs(
         self, question: AnyQuestion, subject: str

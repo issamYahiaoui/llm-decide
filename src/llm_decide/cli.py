@@ -27,7 +27,7 @@ from llm_decide.adapters.files import (
 from llm_decide.adapters.html_report import render_report
 from llm_decide.application.calibrate import CalibrationRun, calibrate, with_fitted_temperature
 from llm_decide.application.decide import DecideOptions, Decider
-from llm_decide.application.ports import ChatProvider
+from llm_decide.application.ports import ChatProvider, LabelScorer
 from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
 from llm_decide.domain.outcome import Decision, QuestionRef
 from llm_decide.domain.question_set import QuestionSetDriftError
@@ -85,6 +85,29 @@ def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = No
     )
 
 
+def make_scorer(settings: Settings, provider: ChatProvider) -> LabelScorer | None:
+    """The label scorer for `--method likelihood`: the fake scores itself; OpenAI-compatible
+    endpoints score through `/v1/completions` on the same base URL. Anthropic has none."""
+    if isinstance(provider, FakeProvider):
+        return provider
+    if settings.provider != "openai":
+        return None
+    from llm_decide.adapters.openai_completions import OpenAICompletionsScorer  # optional extra
+
+    api_key = settings.api_key.get_secret_value() if settings.api_key else None
+    return OpenAICompletionsScorer(base_url=settings.base_url, api_key=api_key)
+
+
+def _decider(
+    args: argparse.Namespace,
+    settings: Settings,
+    provider: ChatProvider,
+    telemetry: Telemetry | None,
+) -> Decider:
+    scorer = make_scorer(settings, provider) if args.method == "likelihood" else None
+    return Decider(_traced(provider, telemetry), settings.model, _options(args), scorer=scorer)
+
+
 def _options(args: argparse.Namespace) -> DecideOptions:
     return DecideOptions(
         method=args.method, samples=args.samples, concurrency=args.concurrency, seed=args.seed
@@ -133,8 +156,8 @@ async def _ask(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
         if args.calibrated
         else None
     )
-    provider = _traced(make_provider(settings), telemetry)
-    decider = Decider(provider, settings.model, _options(args))
+    provider = make_provider(settings)
+    decider = _decider(args, settings, provider, telemetry)
     outcome = await decider.decide(question, args.subject, ref)
     if temperature is not None and isinstance(outcome, Decision):
         outcome = outcome.model_copy(
@@ -162,8 +185,8 @@ async def _run_calibration(args: argparse.Namespace, telemetry: Telemetry | None
     fixtures = load_fixtures(Path(args.fixtures))
     script = {f.subject: f.scripted for f in fixtures if f.scripted is not None}
     settings = _settings(args)
-    provider = _traced(make_provider(settings, script), telemetry)
-    decider = Decider(provider, settings.model, _options(args))
+    provider = make_provider(settings, script)
+    decider = _decider(args, settings, provider, telemetry)
     return await calibrate(decider, qs, fixtures, settings.model)
 
 
@@ -220,7 +243,12 @@ def _common(p: argparse.ArgumentParser) -> None:
         help="default: LLM_DECIDE_PROVIDER",
     )
     p.add_argument("--model", help="default: LLM_DECIDE_MODEL")
-    p.add_argument("--method", choices=["auto", "logprobs", "sampling"], default="auto")
+    p.add_argument(
+        "--method",
+        choices=["auto", "logprobs", "sampling", "likelihood"],
+        default="auto",
+        help="likelihood: score each option's full label (needs prompt log-probabilities)",
+    )
     p.add_argument("--samples", type=int, default=20)
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--seed", type=int)
