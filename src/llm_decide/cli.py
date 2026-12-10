@@ -6,19 +6,17 @@ import argparse
 import asyncio
 import os
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from llm_decide.adapters.fake import FakeProvider, Scripted
 from llm_decide.adapters.files import (
     dump_json,
     load_fixtures,
     load_lock,
     load_question_set,
-    load_script,
     load_temperatures,
     load_verified,
     save_lock,
@@ -27,13 +25,14 @@ from llm_decide.adapters.files import (
 from llm_decide.adapters.html_report import render_report
 from llm_decide.application.calibrate import CalibrationRun, calibrate, with_fitted_temperature
 from llm_decide.application.decide import DecideOptions, Decider
-from llm_decide.application.ports import ChatProvider, LabelScorer
+from llm_decide.application.ports import ChatProvider
 from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
 from llm_decide.domain.outcome import Decision, QuestionRef
 from llm_decide.domain.question_set import QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Scale, YesNo
 from llm_decide.domain.temperature import TemperatureMismatchError, scale_distribution
 from llm_decide.terminal import format_calibration, format_outcome
+from llm_decide.wiring import make_provider, make_scorer
 
 if TYPE_CHECKING:
     from llm_decide.adapters.otel import Telemetry
@@ -52,50 +51,6 @@ def make_telemetry() -> Telemetry | None:
         print("warning: OTLP endpoint set but the `otel` extra is missing", file=sys.stderr)
         return None
     return Telemetry.from_env()
-
-
-def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = None) -> ChatProvider:
-    if settings.provider == "fake":
-        # the explicit script (calibration fixtures) is matched before the file script
-        merged = (
-            {**(script or {}), **load_script(settings.fake_script)}
-            if settings.fake_script
-            else script
-        )
-        return FakeProvider(merged, supports_logprobs=settings.supports_logprobs)
-    api_key = settings.api_key.get_secret_value() if settings.api_key else None
-    if settings.provider == "anthropic":
-        from llm_decide.adapters.anthropic_messages import (  # optional extra
-            AnthropicMessagesProvider,
-        )
-
-        return AnthropicMessagesProvider(
-            base_url=settings.base_url,
-            api_key=api_key,
-            effort=settings.effort,
-            min_output_tokens=settings.min_output_tokens,
-        )
-    from llm_decide.adapters.openai_chat import OpenAIChatProvider  # optional extra
-
-    return OpenAIChatProvider(
-        base_url=settings.base_url,
-        api_key=api_key,
-        supports_logprobs=settings.supports_logprobs,
-        max_tokens_param=settings.max_tokens_param,
-    )
-
-
-def make_scorer(settings: Settings, provider: ChatProvider) -> LabelScorer | None:
-    """The label scorer for `--method likelihood`: the fake scores itself; OpenAI-compatible
-    endpoints score through `/v1/completions` on the same base URL. Anthropic has none."""
-    if isinstance(provider, FakeProvider):
-        return provider
-    if settings.provider != "openai":
-        return None
-    from llm_decide.adapters.openai_completions import OpenAICompletionsScorer  # optional extra
-
-    api_key = settings.api_key.get_secret_value() if settings.api_key else None
-    return OpenAICompletionsScorer(base_url=settings.base_url, api_key=api_key)
 
 
 def _decider(
