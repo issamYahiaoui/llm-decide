@@ -28,6 +28,9 @@ otel = [
 [project.scripts]
 llm-decide = "llm_decide.cli:main"
 
+[project.entry-points.pytest11]
+llm_decide = "llm_decide.pytest_plugin"
+
 [dependency-groups]
 dev = [
   "anthropic>=2.17",
