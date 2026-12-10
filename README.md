@@ -82,11 +82,11 @@ kept, never review text or answers.
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 2287 lines of Python | `scc src`, code lines only |
-| Test code | 1722 lines of Python | `scc tests`, code lines only |
-| Tests | 139 tests, 96.1% line coverage, 7.7 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 2472 lines of Python | `scc src`, code lines only |
+| Test code | 1940 lines of Python | `scc tests`, code lines only |
+| Tests | 152 tests, 96.4% line coverage, 10.21 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 50.7 KB | `uv build --wheel` |
+| Wheel size | 55.0 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -153,6 +153,40 @@ flowchart LR
 - **Judge for [`agent-trajectory-evals`](https://github.com/issamYahiaoui/agent-trajectory-evals).**
   `TrajectoryJudge` validates a C1 trajectory, renders it, and asks a yes/no question from a
   versioned set: `judge.judge_sync(trajectory).passed`.
+- **pytest plugin.** Installing the package registers an `assert_judged` fixture. Point it at a
+  question set in your pytest configuration and call it like an assertion:
+
+  ```toml
+  # pyproject.toml
+  [tool.pytest.ini_options]
+  llm_decide_question_set = "questions/trajectory.toml"
+  llm_decide_lock = "questions/questions.lock.json"  # optional: refuse a drifted set
+  ```
+
+  ```python
+  def test_agent_finishes(assert_judged, trajectory):
+      assert_judged(trajectory, "task_completed", threshold=0.7)
+  ```
+
+  A failure shows what the judge saw and how sure it was:
+
+  ```text
+  E   llm_decide.pytest_plugin.JudgeAssertionError: judge said no: trajectory@1.0.0 task_completed
+  E     question:     Did the agent complete the task, with a final answer supported by its tool results?
+  E     P(yes):       0.300, needs >= 0.700
+  E     method:       sampling over 20 samples, 95% CI 0.145 to 0.519, model fake-1
+  E     trajectory:   run run-0001, task capital-of-australia, 2 steps, stopped: completed
+  E     tool errors:  1
+  E     final answer: Sydney
+  ```
+
+  The provider and model come from the same `LLM_DECIDE_*` variables as the CLI (the fake by
+  default, so a suite runs without keys). A judge that cannot decide (timeout, rate limit) fails
+  the test rather than passing it. Every verdict is stored as a test property, so it lands in
+  `--junitxml` reports, and the terminal report ends with a count of judgements (`-v` lists each
+  one). It works in async tests too. To use your own provider, override the
+  `llm_decide_decider` fixture in a `conftest.py`; `llm_decide_question_set` can be overridden the
+  same way, and `--llm-decide-question-set PATH` sets the file for one run.
 
 - **Telemetry (optional).** With `pip install "llm-decide[otel]"` and `OTEL_EXPORTER_OTLP_ENDPOINT`
   set, every provider request is a `chat {model}` span with token usage and `error.type`, plus
@@ -164,7 +198,8 @@ flowchart LR
 
 Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
 `application/` (the `ChatProvider` and `LabelScorer` ports and the decide and calibrate use cases),
-`adapters/` (fake, OpenAI-compatible chat and completions, files, HTML report, trajectory judge, OpenTelemetry), and a thin `cli.py`.
+`adapters/` (fake, OpenAI-compatible chat and completions, files, HTML report, trajectory judge, OpenTelemetry), and two thin transports, `cli.py` and `pytest_plugin.py`, which share
+provider wiring in `wiring.py`.
 
 ## Design decisions and tradeoffs
 
@@ -178,6 +213,9 @@ Code layout follows ports and adapters: `domain/` (questions, distributions, cal
 - **Fingerprint lock instead of trusting version strings**
   ([ADR 0003](docs/adr/0003-versioned-question-sets.md)). Versions are cheap to forget to bump;
   a hash is not.
+- **An undecided judge fails the test** ([ADR 0012](docs/adr/0012-pytest-plugin.md)).
+  `assert_judged` treats a timeout or rate limit like a low score: passing on an unknown score
+  would let a flaky provider hide a broken agent.
 - **Failures are values** ([ADR 0004](docs/adr/0004-typed-failures-and-concurrency.md)). A batch of
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
