@@ -66,5 +66,8 @@ extraPaths = ["scripts", "site/playground"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# This suite tests its own plugin through pytester. Autoloading it here would import the package
+# before coverage starts and hide most of it from the report.
+addopts = ["-p", "no:llm_decide"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
