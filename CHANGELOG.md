@@ -1,3 +1,9 @@
+## [0.8.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.7.0...v0.8.0) (2026-12-10)
+
+### Features
+
+* pytest plugin with an assert_judged fixture for agent trajectories ([f35db1c](https://github.com/issamYahiaoui/llm-decide/commit/f35db1c2065e33a19b53d886d8146e3fbd7b6686))
+
 ## [0.7.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.6.0...v0.7.0) (2026-12-09)
 
 ### Features

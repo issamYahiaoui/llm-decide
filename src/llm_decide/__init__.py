@@ -40,7 +40,7 @@ from llm_decide.domain.temperature import (
     scale_probabilities,
 )
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 __all__ = [
     "CalibrationRun",
