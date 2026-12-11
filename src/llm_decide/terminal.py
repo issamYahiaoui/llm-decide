@@ -39,7 +39,7 @@ def format_outcome(question: YesNo | OneOf | Scale, outcome: Outcome) -> str:
     u = outcome.usage
     lines.append(
         f"  {how} · {u.requests} request(s) · {u.input_tokens} in / {u.output_tokens} out tokens"
-        f" · {outcome.duration_ms:.0f} ms"
+        f" · {outcome.duration_ms:.0f} ms" + (" · from cache" if outcome.cached else "")
     )
     if outcome.ref.question_set:
         lines.append(

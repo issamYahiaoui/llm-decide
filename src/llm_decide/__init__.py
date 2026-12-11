@@ -1,5 +1,6 @@
 """⚖️ Verdict: ask a model a typed question and get probabilities, not prose."""
 
+from llm_decide.adapters.disk_cache import DiskCache
 from llm_decide.adapters.fake import FakeProvider, Scripted
 from llm_decide.adapters.trajectory_judge import JudgeVerdict, Trajectory, TrajectoryJudge
 from llm_decide.application.calibrate import (
@@ -15,6 +16,7 @@ from llm_decide.application.ports import (
     Completion,
     CompletionRequest,
     ContinuationScores,
+    DecisionCache,
     LabelScorer,
     ProviderError,
     ScoreRequest,
@@ -52,8 +54,10 @@ __all__ = [
     "DecideOptions",
     "Decider",
     "Decision",
+    "DecisionCache",
     "DecisionFailure",
     "DecisionRequest",
+    "DiskCache",
     "Distribution",
     "FailureKind",
     "FakeProvider",

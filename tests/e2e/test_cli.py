@@ -16,7 +16,12 @@ def workdir(tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch) -> Path
     shutil.copytree(root / "questions", tmp_path / "questions")
     shutil.copytree(root / "fixtures", tmp_path / "fixtures")
     monkeypatch.chdir(tmp_path)
-    for var in ("LLM_DECIDE_PROVIDER", "LLM_DECIDE_MODEL", "LLM_DECIDE_API_KEY"):
+    for var in (
+        "LLM_DECIDE_PROVIDER",
+        "LLM_DECIDE_MODEL",
+        "LLM_DECIDE_API_KEY",
+        "LLM_DECIDE_CACHE_DIR",
+    ):
         monkeypatch.delenv(var, raising=False)
     return tmp_path
 
@@ -149,3 +154,37 @@ def test_ask_scores_full_labels(workdir: Path, capsys: pytest.CaptureFixture[str
     assert code == 0
     assert "→ billing dispute" in out
     assert "label likelihood" in out
+
+
+def _requests(path: Path) -> int:
+    return json.loads(path.read_text())["usage"]["requests"]
+
+
+def test_cached_calibration_makes_no_requests_until_the_version_changes(workdir: Path) -> None:
+    cached = [*CALIBRATE, "--cache", "out/cache"]
+    assert main([*cached, "--json", "out/first.json"]) == 0
+    assert main([*cached, "--json", "out/second.json"]) == 0
+    first = json.loads((workdir / "out/first.json").read_text())
+    second = json.loads((workdir / "out/second.json").read_text())
+    assert first["usage"]["requests"] == 40
+    assert second["usage"]["requests"] == 0
+    assert second["summary"] == first["summary"]
+
+    path = workdir / "questions/reviews.toml"
+    path.write_text(path.read_text().replace('version = "1.0.0"', 'version = "1.1.0"'))
+    assert main([*cached, "--json", "out/bumped.json"]) == 0
+    assert _requests(workdir / "out/bumped.json") == 40
+
+
+def test_ask_from_cache_says_so(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LLM_DECIDE_CACHE_DIR", str(workdir / "cache"))
+    ask = ["ask", "Broke in a day.", "--yes-no", "Positive?"]
+    assert main(ask) == 0
+    assert "from cache" not in capsys.readouterr().out
+    assert main(ask) == 0
+    assert "0 request(s)" in (out := capsys.readouterr().out)
+    assert "from cache" in out
+    assert main([*ask, "--no-cache"]) == 0
+    assert "from cache" not in capsys.readouterr().out

@@ -26,3 +26,5 @@ class Settings(BaseSettings):
     effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     min_output_tokens: int = Field(default=1024, ge=1)
     fake_script: Path | None = None  # JSON: {"substring of input": Scripted, ...}
+    # Decision cache directory; unset means no cache. Repeated identical requests are free.
+    cache_dir: Path | None = None

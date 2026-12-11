@@ -82,11 +82,11 @@ kept, never review text or answers.
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 2472 lines of Python | `scc src`, code lines only |
-| Test code | 1940 lines of Python | `scc tests`, code lines only |
-| Tests | 152 tests, 96.4% line coverage, 10.21 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 2621 lines of Python | `scc src`, code lines only |
+| Test code | 2153 lines of Python | `scc tests`, code lines only |
+| Tests | 170 tests, 96.4% line coverage, 10.24 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 55.0 KB | `uv build --wheel` |
+| Wheel size | 58.4 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -188,6 +188,19 @@ flowchart LR
   `llm_decide_decider` fixture in a `conftest.py`; `llm_decide_question_set` can be overridden the
   same way, and `--llm-decide-question-set PATH` sets the file for one run.
 
+- **Disk cache (optional).** `--cache DIR` (or `LLM_DECIDE_CACHE_DIR`) stores each successful
+  decision as a JSON file, so re-running a calibration or an eval pays nothing for what it already
+  asked. The key covers the provider, model, rendered prompt, question, question set version and
+  fingerprint, and the decision options, so a new model, an edited subject or a bumped question set
+  version misses the cache instead of reusing an old answer. A cached result reports zero requests
+  and says "from cache"; failures are never stored. `--no-cache` ignores the variable for one run.
+  From Python: `Decider(provider, model, cache=DiskCache(Path(".llm-decide-cache")))`.
+
+  ```bash
+  llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml --cache .llm-decide-cache
+  # the same command again makes 0 provider requests
+  ```
+
 - **Telemetry (optional).** With `pip install "llm-decide[otel]"` and `OTEL_EXPORTER_OTLP_ENDPOINT`
   set, every provider request is a `chat {model}` span with token usage and `error.type`, plus
   `gen_ai.client.*` duration and token metrics (OpenTelemetry GenAI conventions v0.1.0), and
@@ -197,8 +210,8 @@ flowchart LR
   `telemetry = Telemetry.from_env()`, then `Decider(telemetry.instrument(provider), model)`.
 
 Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
-`application/` (the `ChatProvider` and `LabelScorer` ports and the decide and calibrate use cases),
-`adapters/` (fake, OpenAI-compatible chat and completions, files, HTML report, trajectory judge, OpenTelemetry), and two thin transports, `cli.py` and `pytest_plugin.py`, which share
+`application/` (the `ChatProvider`, `LabelScorer` and `DecisionCache` ports and the decide and calibrate use cases),
+`adapters/` (fake, OpenAI-compatible chat and completions, files, disk cache, HTML report, trajectory judge, OpenTelemetry), and two thin transports, `cli.py` and `pytest_plugin.py`, which share
 provider wiring in `wiring.py`.
 
 ## Design decisions and tradeoffs
@@ -216,6 +229,10 @@ provider wiring in `wiring.py`.
 - **An undecided judge fails the test** ([ADR 0012](docs/adr/0012-pytest-plugin.md)).
   `assert_judged` treats a timeout or rate limit like a low score: passing on an unknown score
   would let a flaky provider hide a broken agent.
+- **Cache whole decisions, not provider calls** ([ADR 0013](docs/adr/0013-decision-cache.md)).
+  Twenty unseeded samples share one request, so a request-level cache would replay one answer
+  twenty times. A decision is keyed by everything that shapes it, including the question set
+  version and fingerprint, and only successes are stored.
 - **Failures are values** ([ADR 0004](docs/adr/0004-typed-failures-and-concurrency.md)). A batch of
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so

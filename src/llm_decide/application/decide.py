@@ -14,10 +14,12 @@ from llm_decide.application.ports import (
     ChatProvider,
     Completion,
     CompletionRequest,
+    DecisionCache,
     LabelScorer,
     ProviderError,
     ScoreRequest,
 )
+from llm_decide.domain.cache_key import decision_key
 from llm_decide.domain.distribution import (
     Distribution,
     from_label_logprobs,
@@ -75,6 +77,10 @@ class Decider:
 
     `scorer` is optional: an endpoint that returns prompt log-probabilities (vLLM's Completions
     API with `echo`) can score every option by its full label instead of its first token.
+
+    `cache` is optional too: a successful decision is stored under a key of provider, model,
+    prompt, question, question set version and fingerprint, and options; the same request again
+    is answered from the cache with no provider call. Failures are never cached.
     """
 
     def __init__(
@@ -84,11 +90,13 @@ class Decider:
         options: DecideOptions | None = None,
         *,
         scorer: LabelScorer | None = None,
+        cache: DecisionCache | None = None,
     ) -> None:
         self._provider = provider
         self._model = model
         self._options = options or DecideOptions()
         self._scorer = scorer
+        self._cache = cache
         self._slots: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
             WeakKeyDictionary()
         )
@@ -102,6 +110,16 @@ class Decider:
     ) -> Outcome:
         ref = ref or QuestionRef(question_id=question.id)
         started = time.perf_counter()
+        key = self._cache_key(question, subject, ref) if self._cache else None
+        if key is not None and (hit := await self._cached(key)) is not None:
+            return hit.model_copy(
+                update={
+                    "ref": ref,
+                    "usage": Usage(),
+                    "duration_ms": (time.perf_counter() - started) * 1000,
+                    "cached": True,
+                }
+            )
         try:
             distribution, usage = await self._distribution(question, subject)
         except _Failed as failure:
@@ -109,7 +127,7 @@ class Decider:
         except Exception as exc:  # the contract is "never raise": map anything left
             return self._failure(ref, FailureKind.UNEXPECTED, repr(exc), Usage(), started)
         answer = distribution.top
-        return Decision(
+        decision = Decision(
             ref=ref,
             model=self._model,
             distribution=distribution,
@@ -118,6 +136,45 @@ class Decider:
             usage=usage,
             duration_ms=(time.perf_counter() - started) * 1000,
         )
+        if key is not None:
+            await self._store(key, decision)
+        return decision
+
+    def _cache_key(self, question: AnyQuestion, subject: str, ref: QuestionRef) -> str:
+        o = self._options
+        return decision_key(
+            provider=self._provider.name,
+            model=self._model,
+            prompt=render(question, subject),
+            question=question,
+            ref=ref,
+            options={
+                "method": o.method,
+                "samples": o.samples,
+                "temperature": o.temperature,
+                "seed": o.seed,
+                "supports_logprobs": self._provider.supports_logprobs,
+                "scorer": self._scorer is not None,
+            },
+        )
+
+    async def _cached(self, key: str) -> Decision | None:
+        cache = self._cache
+        if cache is None:
+            return None
+        try:
+            return await asyncio.to_thread(cache.get, key)
+        except Exception:  # a broken cache is a miss, never a failed decision
+            return None
+
+    async def _store(self, key: str, decision: Decision) -> None:
+        cache = self._cache
+        if cache is None:
+            return
+        try:
+            await asyncio.to_thread(cache.put, key, decision)
+        except Exception:  # an unwritable cache only costs the next run a request
+            return
 
     async def decide_in_set(self, qs: QuestionSet, question_id: str, subject: str) -> Outcome:
         """Decide with a question from a versioned set; the result records set, version, hash."""

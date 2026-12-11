@@ -32,7 +32,7 @@ from llm_decide.domain.question_set import QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Scale, YesNo
 from llm_decide.domain.temperature import TemperatureMismatchError, scale_distribution
 from llm_decide.terminal import format_calibration, format_outcome
-from llm_decide.wiring import make_provider, make_scorer
+from llm_decide.wiring import make_cache, make_provider, make_scorer
 
 if TYPE_CHECKING:
     from llm_decide.adapters.otel import Telemetry
@@ -60,7 +60,13 @@ def _decider(
     telemetry: Telemetry | None,
 ) -> Decider:
     scorer = make_scorer(settings, provider) if args.method == "likelihood" else None
-    return Decider(_traced(provider, telemetry), settings.model, _options(args), scorer=scorer)
+    return Decider(
+        _traced(provider, telemetry),
+        settings.model,
+        _options(args),
+        scorer=scorer,
+        cache=make_cache(settings),
+    )
 
 
 def _options(args: argparse.Namespace) -> DecideOptions:
@@ -78,6 +84,10 @@ def _settings(args: argparse.Namespace) -> Settings:
         overrides["supports_logprobs"] = False
     if args.fake_script:
         overrides["fake_script"] = Path(args.fake_script)
+    if args.cache:
+        overrides["cache_dir"] = Path(args.cache)
+    if args.no_cache:
+        overrides["cache_dir"] = None
     return settings.model_copy(update=overrides)
 
 
@@ -210,6 +220,13 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--no-logprobs", action="store_true", help="provider has no log-probabilities")
     p.add_argument("--fake-script", help="JSON of scripted fake answers by input substring")
     p.add_argument("--lock", default=str(DEFAULT_LOCK))
+    cache = p.add_mutually_exclusive_group()
+    cache.add_argument(
+        "--cache",
+        metavar="DIR",
+        help="answer repeated requests from this directory (default: LLM_DECIDE_CACHE_DIR)",
+    )
+    cache.add_argument("--no-cache", action="store_true", help="ignore LLM_DECIDE_CACHE_DIR")
 
 
 def build_parser() -> argparse.ArgumentParser:
