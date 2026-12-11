@@ -59,6 +59,7 @@ class Decision(BaseModel):
     answer_label: str
     usage: Usage
     duration_ms: float
+    cached: bool = False  # served from a decision cache: no provider request, zero usage
 
 
 class DecisionFailure(BaseModel):

@@ -6,7 +6,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from llm_decide.domain.outcome import FailureKind, Usage
+from llm_decide.domain.outcome import Decision, FailureKind, Usage
 from llm_decide.domain.prompt import Message
 
 
@@ -78,3 +78,14 @@ class ChatProvider(Protocol):
     async def complete(self, request: CompletionRequest) -> Completion:
         """Return one completion or raise ProviderError."""
         ...
+
+
+class DecisionCache(Protocol):
+    """Optional port: stores successful decisions by key so a repeated run pays nothing.
+
+    `get` returns None for a missing or unreadable entry; it never raises for a bad entry.
+    """
+
+    def get(self, key: str) -> Decision | None: ...
+
+    def put(self, key: str, decision: Decision) -> None: ...
