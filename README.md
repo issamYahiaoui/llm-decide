@@ -188,6 +188,19 @@ flowchart LR
   `llm_decide_decider` fixture in a `conftest.py`; `llm_decide_question_set` can be overridden the
   same way, and `--llm-decide-question-set PATH` sets the file for one run.
 
+- **Disk cache (optional).** `--cache DIR` (or `LLM_DECIDE_CACHE_DIR`) stores each successful
+  decision as a JSON file, so re-running a calibration or an eval pays nothing for what it already
+  asked. The key covers the provider, model, rendered prompt, question, question set version and
+  fingerprint, and the decision options, so a new model, an edited subject or a bumped question set
+  version misses the cache instead of reusing an old answer. A cached result reports zero requests
+  and says "from cache"; failures are never stored. `--no-cache` ignores the variable for one run.
+  From Python: `Decider(provider, model, cache=DiskCache(Path(".llm-decide-cache")))`.
+
+  ```bash
+  llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml --cache .llm-decide-cache
+  # the same command again makes 0 provider requests
+  ```
+
 - **Telemetry (optional).** With `pip install "llm-decide[otel]"` and `OTEL_EXPORTER_OTLP_ENDPOINT`
   set, every provider request is a `chat {model}` span with token usage and `error.type`, plus
   `gen_ai.client.*` duration and token metrics (OpenTelemetry GenAI conventions v0.1.0), and
@@ -197,8 +210,8 @@ flowchart LR
   `telemetry = Telemetry.from_env()`, then `Decider(telemetry.instrument(provider), model)`.
 
 Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
-`application/` (the `ChatProvider` and `LabelScorer` ports and the decide and calibrate use cases),
-`adapters/` (fake, OpenAI-compatible chat and completions, files, HTML report, trajectory judge, OpenTelemetry), and two thin transports, `cli.py` and `pytest_plugin.py`, which share
+`application/` (the `ChatProvider`, `LabelScorer` and `DecisionCache` ports and the decide and calibrate use cases),
+`adapters/` (fake, OpenAI-compatible chat and completions, files, disk cache, HTML report, trajectory judge, OpenTelemetry), and two thin transports, `cli.py` and `pytest_plugin.py`, which share
 provider wiring in `wiring.py`.
 
 ## Design decisions and tradeoffs
@@ -216,6 +229,10 @@ provider wiring in `wiring.py`.
 - **An undecided judge fails the test** ([ADR 0012](docs/adr/0012-pytest-plugin.md)).
   `assert_judged` treats a timeout or rate limit like a low score: passing on an unknown score
   would let a flaky provider hide a broken agent.
+- **Cache whole decisions, not provider calls** ([ADR 0013](docs/adr/0013-decision-cache.md)).
+  Twenty unseeded samples share one request, so a request-level cache would replay one answer
+  twenty times. A decision is keyed by everything that shapes it, including the question set
+  version and fingerprint, and only successes are stored.
 - **Failures are values** ([ADR 0004](docs/adr/0004-typed-failures-and-concurrency.md)). A batch of
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
