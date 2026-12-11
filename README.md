@@ -82,11 +82,11 @@ kept, never review text or answers.
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 2472 lines of Python | `scc src`, code lines only |
-| Test code | 1940 lines of Python | `scc tests`, code lines only |
-| Tests | 152 tests, 96.4% line coverage, 10.21 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 2621 lines of Python | `scc src`, code lines only |
+| Test code | 2153 lines of Python | `scc tests`, code lines only |
+| Tests | 170 tests, 96.4% line coverage, 10.24 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 55.0 KB | `uv build --wheel` |
+| Wheel size | 58.4 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
