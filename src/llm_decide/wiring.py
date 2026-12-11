@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from llm_decide.adapters.disk_cache import DiskCache
 from llm_decide.adapters.fake import FakeProvider, Scripted
 from llm_decide.adapters.files import load_script
-from llm_decide.application.ports import ChatProvider, LabelScorer
+from llm_decide.application.ports import ChatProvider, DecisionCache, LabelScorer
 from llm_decide.config import Settings
 
 
@@ -39,6 +40,11 @@ def make_provider(settings: Settings, script: Mapping[str, Scripted] | None = No
         supports_logprobs=settings.supports_logprobs,
         max_tokens_param=settings.max_tokens_param,
     )
+
+
+def make_cache(settings: Settings) -> DecisionCache | None:
+    """A disk cache when `LLM_DECIDE_CACHE_DIR` (or `--cache`) names a directory."""
+    return DiskCache(settings.cache_dir) if settings.cache_dir else None
 
 
 def make_scorer(settings: Settings, provider: ChatProvider) -> LabelScorer | None:

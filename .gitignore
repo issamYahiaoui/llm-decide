@@ -11,3 +11,4 @@ site/dist/
 node_modules/
 .wrangler/
 .env
+.llm-decide-cache/

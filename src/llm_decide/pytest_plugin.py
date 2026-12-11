@@ -30,7 +30,7 @@ from llm_decide.application.decide import Decider
 from llm_decide.config import Settings
 from llm_decide.domain.outcome import Decision
 from llm_decide.domain.question_set import QuestionSet, QuestionSetDriftError
-from llm_decide.wiring import make_provider
+from llm_decide.wiring import make_cache, make_provider
 
 _SET_OPTION = "llm_decide_question_set"
 _LOCK_OPTION = "llm_decide_lock"
@@ -94,7 +94,7 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 def llm_decide_decider() -> Decider:
     """The decider behind `assert_judged`, configured from `LLM_DECIDE_*` (fake by default)."""
     settings = Settings()
-    return Decider(make_provider(settings), settings.model)
+    return Decider(make_provider(settings), settings.model, cache=make_cache(settings))
 
 
 @pytest.fixture(scope="session")
