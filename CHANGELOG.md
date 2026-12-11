@@ -1,3 +1,11 @@
+## [0.9.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.8.0...v0.9.0) (2026-12-11)
+
+### Features
+
+* **cli:** --cache DIR, --no-cache and LLM_DECIDE_CACHE_DIR ([b9f0935](https://github.com/issamYahiaoui/llm-decide/commit/b9f0935f5c884c901ced1173c4256087f96ffeb6))
+* DiskCache stores decisions as JSON files written atomically ([d1bef9c](https://github.com/issamYahiaoui/llm-decide/commit/d1bef9c5c8d64bdd355f4a8a25fbd3b7ab30c7b6))
+* optional decision cache keyed by prompt, model and question set ([c4e7e43](https://github.com/issamYahiaoui/llm-decide/commit/c4e7e43e80cd01c7467d2216c20108ce7e54fa65))
+
 ## [0.8.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.7.0...v0.8.0) (2026-12-10)
 
 ### Features
