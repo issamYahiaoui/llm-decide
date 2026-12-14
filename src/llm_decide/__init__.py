@@ -10,7 +10,12 @@ from llm_decide.application.calibrate import (
     calibrate,
     with_fitted_temperature,
 )
-from llm_decide.application.decide import DecideOptions, Decider, DecisionRequest
+from llm_decide.application.decide import (
+    DecideOptions,
+    Decider,
+    DecisionRequest,
+    ProgressCallback,
+)
 from llm_decide.application.ports import (
     ChatProvider,
     Completion,
@@ -21,6 +26,7 @@ from llm_decide.application.ports import (
     ProviderError,
     ScoreRequest,
 )
+from llm_decide.domain.batch import BatchProgress
 from llm_decide.domain.calibration import CalibrationSummary, Prediction, summarise
 from llm_decide.domain.distribution import Distribution, Interval
 from llm_decide.domain.outcome import (
@@ -45,6 +51,7 @@ from llm_decide.domain.temperature import (
 __version__ = "0.9.0"
 
 __all__ = [
+    "BatchProgress",
     "CalibrationRun",
     "CalibrationSummary",
     "ChatProvider",
@@ -68,6 +75,7 @@ __all__ = [
     "OneOf",
     "Outcome",
     "Prediction",
+    "ProgressCallback",
     "ProviderError",
     "Question",
     "QuestionLock",

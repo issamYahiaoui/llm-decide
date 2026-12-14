@@ -82,11 +82,11 @@ kept, never review text or answers.
 <!-- NUMBERS:START -->
 | Metric | Value | How it was measured |
 |---|---|---|
-| Source code | 2621 lines of Python | `scc src`, code lines only |
-| Test code | 2153 lines of Python | `scc tests`, code lines only |
-| Tests | 170 tests, 96.4% line coverage, 10.24 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Source code | 2730 lines of Python | `scc src`, code lines only |
+| Test code | 2295 lines of Python | `scc tests`, code lines only |
+| Tests | 181 tests, 96.7% line coverage, 7.71 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 58.4 KB | `uv build --wheel` |
+| Wheel size | 60.9 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -137,7 +137,8 @@ flowchart LR
   ```
 - **Never raises.** `decide` returns `Decision` or `DecisionFailure` with a `FailureKind`
   (`timeout`, `rate_limited`, `provider_error`, `connection_error`, `no_valid_answer`,
-  `invalid_request`, `unexpected`). Calls run concurrently under one semaphore per event loop.
+  `invalid_request`, `budget_exceeded`, `unexpected`). Calls run concurrently under one
+  semaphore per event loop.
 - **Versioned question sets.** A set has a name, a version and a SHA-256 fingerprint of its
   questions. `questions/questions.lock.json` records the fingerprint of every released version;
   editing a question without bumping the version is refused by `llm-decide lock --check`, by
@@ -199,6 +200,19 @@ flowchart LR
   ```bash
   llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml --cache .llm-decide-cache
   # the same command again makes 0 provider requests
+  ```
+
+- **Token budget and progress for batches.** `decide_many(requests, budget_tokens=N)` stops
+  sending new requests once finished decisions have spent N input plus output tokens. Every item
+  not started by then comes back as `DecisionFailure(kind=budget_exceeded)` with zero usage, unless
+  the cache answers it for free, so a capped run with `--cache` picks up where the last one
+  stopped. Decisions already running finish, so the total can pass N by what at most `concurrency`
+  decisions spend; lower `concurrency` for a tighter cap. `on_progress=callback` receives a
+  `BatchProgress` (done, total, failed, cached, tokens) after each decision.
+
+  ```bash
+  llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
+    --budget-tokens 20000 --progress   # one "decided 12/40 · 0 failed · ..." line per item on stderr
   ```
 
 - **Telemetry (optional).** With `pip install "llm-decide[otel]"` and `OTEL_EXPORTER_OTLP_ENDPOINT`

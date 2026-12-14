@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
 
-from llm_decide.application.decide import Decider, DecisionRequest
+from llm_decide.application.decide import Decider, DecisionRequest, ProgressCallback
 from llm_decide.domain.calibration import CalibrationSummary, Prediction, summarise
 from llm_decide.domain.outcome import Decision, DecisionFailure, QuestionRef, Usage
 from llm_decide.domain.question_set import QuestionSet
@@ -87,8 +87,15 @@ def with_fitted_temperature(run: CalibrationRun) -> CalibrationRun:
 
 
 async def calibrate(
-    decider: Decider, qs: QuestionSet, fixtures: Sequence[LabelledItem], model: str
+    decider: Decider,
+    qs: QuestionSet,
+    fixtures: Sequence[LabelledItem],
+    model: str,
+    *,
+    budget_tokens: int | None = None,
+    on_progress: ProgressCallback | None = None,
 ) -> CalibrationRun:
+    """Items the token budget stops come back as `budget_exceeded` failures, not predictions."""
     requests = [
         DecisionRequest(
             question=qs.get(f.question_id),
@@ -102,7 +109,9 @@ async def calibrate(
         )
         for f in fixtures
     ]
-    outcomes = await decider.decide_many(requests)
+    outcomes = await decider.decide_many(
+        requests, budget_tokens=budget_tokens, on_progress=on_progress
+    )
     predictions: list[Prediction] = []
     failures: list[DecisionFailure] = []
     usage = Usage()

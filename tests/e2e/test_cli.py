@@ -188,3 +188,23 @@ def test_ask_from_cache_says_so(
     assert "from cache" in out
     assert main([*ask, "--no-cache"]) == 0
     assert "from cache" not in capsys.readouterr().out
+
+
+def test_calibrate_stops_sending_once_the_budget_is_spent(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["calibrate", "fixtures/calibration.jsonl", "--set", "questions/reviews.toml"]
+    budget = ["--budget-tokens", "1", "--concurrency", "1", "--progress"]
+    code = main([*args, *budget, "--json", "out/run.json"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "items 1 " in captured.out
+    assert "39 not sent: the token budget was spent" in captured.out
+    lines = captured.err.splitlines()
+    assert len(lines) == 40
+    assert lines[0].startswith("decided 1/40 · 0 failed · 0 cached · ")
+    assert lines[-1].startswith("decided 40/40 · 39 failed · 0 cached · ")
+    assert lines[-1].endswith(" tokens of 1")
+    run = json.loads((workdir / "out/run.json").read_text())
+    assert {f["kind"] for f in run["failures"]} == {"budget_exceeded"}
+    assert run["usage"]["requests"] == 1
