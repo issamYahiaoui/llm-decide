@@ -137,7 +137,8 @@ flowchart LR
   ```
 - **Never raises.** `decide` returns `Decision` or `DecisionFailure` with a `FailureKind`
   (`timeout`, `rate_limited`, `provider_error`, `connection_error`, `no_valid_answer`,
-  `invalid_request`, `unexpected`). Calls run concurrently under one semaphore per event loop.
+  `invalid_request`, `budget_exceeded`, `unexpected`). Calls run concurrently under one
+  semaphore per event loop.
 - **Versioned question sets.** A set has a name, a version and a SHA-256 fingerprint of its
   questions. `questions/questions.lock.json` records the fingerprint of every released version;
   editing a question without bumping the version is refused by `llm-decide lock --check`, by
@@ -199,6 +200,19 @@ flowchart LR
   ```bash
   llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml --cache .llm-decide-cache
   # the same command again makes 0 provider requests
+  ```
+
+- **Token budget and progress for batches.** `decide_many(requests, budget_tokens=N)` stops
+  sending new requests once finished decisions have spent N input plus output tokens. Every item
+  not started by then comes back as `DecisionFailure(kind=budget_exceeded)` with zero usage, unless
+  the cache answers it for free, so a capped run with `--cache` picks up where the last one
+  stopped. Decisions already running finish, so the total can pass N by what at most `concurrency`
+  decisions spend; lower `concurrency` for a tighter cap. `on_progress=callback` receives a
+  `BatchProgress` (done, total, failed, cached, tokens) after each decision.
+
+  ```bash
+  llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
+    --budget-tokens 20000 --progress   # one "decided 12/40 · 0 failed · ..." line per item on stderr
   ```
 
 - **Telemetry (optional).** With `pip install "llm-decide[otel]"` and `OTEL_EXPORTER_OTLP_ENDPOINT`
