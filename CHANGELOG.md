@@ -1,3 +1,10 @@
+## [0.10.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.9.0...v0.10.0) (2026-12-14)
+
+### Features
+
+* **cli:** --budget-tokens and --progress for calibrate ([ed8399d](https://github.com/issamYahiaoui/llm-decide/commit/ed8399d60eebf1912ccffbed2990c58bc73f1aed))
+* token budget and progress callback for decide_many ([381a307](https://github.com/issamYahiaoui/llm-decide/commit/381a307f7d7ce6aaf29b2169d2a13ebaa0d65ac5))
+
 ## [0.9.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.8.0...v0.9.0) (2026-12-11)
 
 ### Features
