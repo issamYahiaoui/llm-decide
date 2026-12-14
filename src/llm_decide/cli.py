@@ -27,11 +27,12 @@ from llm_decide.application.calibrate import CalibrationRun, calibrate, with_fit
 from llm_decide.application.decide import DecideOptions, Decider
 from llm_decide.application.ports import ChatProvider
 from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
+from llm_decide.domain.batch import BatchProgress
 from llm_decide.domain.outcome import Decision, QuestionRef
 from llm_decide.domain.question_set import QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Scale, YesNo
 from llm_decide.domain.temperature import TemperatureMismatchError, scale_distribution
-from llm_decide.terminal import format_calibration, format_outcome
+from llm_decide.terminal import format_calibration, format_outcome, format_progress
 from llm_decide.wiring import make_cache, make_provider, make_scorer
 
 if TYPE_CHECKING:
@@ -152,7 +153,18 @@ async def _run_calibration(args: argparse.Namespace, telemetry: Telemetry | None
     settings = _settings(args)
     provider = make_provider(settings, script)
     decider = _decider(args, settings, provider, telemetry)
-    return await calibrate(decider, qs, fixtures, settings.model)
+    return await calibrate(
+        decider,
+        qs,
+        fixtures,
+        settings.model,
+        budget_tokens=args.budget_tokens,
+        on_progress=_print_progress if args.progress else None,
+    )
+
+
+def _print_progress(progress: BatchProgress) -> None:
+    print(format_progress(progress), file=sys.stderr, flush=True)
 
 
 def _calibrate(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
@@ -266,6 +278,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--temperatures",
         default=str(DEFAULT_TEMPERATURES),
         help="where fitted temperatures are stored, by question set version and model",
+    )
+    cal.add_argument(
+        "--budget-tokens",
+        type=int,
+        metavar="N",
+        help="stop sending new requests once the run has spent N input plus output tokens",
+    )
+    cal.add_argument(
+        "--progress", action="store_true", help="print a line to stderr as each item finishes"
     )
     _common(cal)
 

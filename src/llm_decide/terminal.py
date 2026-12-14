@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from llm_decide.application.calibrate import CalibrationRun
-from llm_decide.domain.outcome import Decision, Outcome
+from llm_decide.domain.batch import BatchProgress
+from llm_decide.domain.outcome import Decision, FailureKind, Outcome
 from llm_decide.domain.questions import OneOf, Scale, YesNo, label_for
 
 _BAR = 30
@@ -50,6 +51,14 @@ def format_outcome(question: YesNo | OneOf | Scale, outcome: Outcome) -> str:
     return "\n".join(lines)
 
 
+def format_progress(p: BatchProgress) -> str:
+    """One line per finished decision, for stderr while a batch runs."""
+    tokens = f"{p.tokens:,} tokens"
+    if p.budget_tokens is not None:
+        tokens += f" of {p.budget_tokens:,}"
+    return f"decided {p.done}/{p.total} · {p.failed} failed · {p.cached} cached · {tokens}"
+
+
 def format_calibration(run: CalibrationRun) -> str:
     s = run.summary
     lines = [
@@ -77,4 +86,7 @@ def format_calibration(run: CalibrationRun) -> str:
         ]
     if run.failures:
         lines.append(f"{len(run.failures)} failure(s)")
+        stopped = sum(f.kind is FailureKind.BUDGET_EXCEEDED for f in run.failures)
+        if stopped:
+            lines.append(f"  {stopped} not sent: the token budget was spent")
     return "\n".join(lines)
