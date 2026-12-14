@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal
 from weakref import WeakKeyDictionary
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, TypeAdapter
 
 from llm_decide.application.ports import (
     ChatProvider,
@@ -19,6 +19,7 @@ from llm_decide.application.ports import (
     ProviderError,
     ScoreRequest,
 )
+from llm_decide.domain.batch import BatchProgress, BatchTally
 from llm_decide.domain.cache_key import decision_key
 from llm_decide.domain.distribution import (
     Distribution,
@@ -40,6 +41,9 @@ from llm_decide.domain.question_set import QuestionSet
 from llm_decide.domain.questions import MAX_KEY_OPTIONS, OneOf, Scale, YesNo, label_for
 
 AnyQuestion = YesNo | OneOf | Scale
+ProgressCallback = Callable[[BatchProgress], None]
+
+_BUDGET: TypeAdapter[int | None] = TypeAdapter(NonNegativeInt | None)
 
 
 class DecideOptions(BaseModel):
@@ -108,6 +112,16 @@ class Decider:
     async def decide(
         self, question: AnyQuestion, subject: str, ref: QuestionRef | None = None
     ) -> Outcome:
+        return await self._decide(question, subject, ref, None)
+
+    async def _decide(
+        self,
+        question: AnyQuestion,
+        subject: str,
+        ref: QuestionRef | None,
+        tally: BatchTally | None,
+    ) -> Outcome:
+        """One decision; with a batch tally, a spent budget stops it before any provider call."""
         ref = ref or QuestionRef(question_id=question.id)
         started = time.perf_counter()
         key = self._cache_key(question, subject, ref) if self._cache else None
@@ -120,6 +134,12 @@ class Decider:
                     "cached": True,
                 }
             )
+        if tally is not None and tally.exhausted:
+            message = (
+                f"the batch token budget of {tally.budget_tokens} was spent "
+                f"({tally.tokens} tokens) before this decision started"
+            )
+            return self._failure(ref, FailureKind.BUDGET_EXCEEDED, message, Usage(), started)
         try:
             distribution, usage = await self._distribution(question, subject)
         except _Failed as failure:
@@ -192,11 +212,40 @@ class Decider:
             )
         return await self.decide(question, subject, ref)
 
-    async def decide_many(self, requests: Sequence[DecisionRequest]) -> list[Outcome]:
-        """Run many decisions concurrently (bounded by `concurrency`), results in input order."""
-        return list(
-            await asyncio.gather(*(self.decide(r.question, r.subject, r.ref) for r in requests))
-        )
+    async def decide_many(
+        self,
+        requests: Sequence[DecisionRequest],
+        *,
+        budget_tokens: int | None = None,
+        on_progress: ProgressCallback | None = None,
+    ) -> list[Outcome]:
+        """Run many decisions concurrently (bounded by `concurrency`), results in input order.
+
+        `budget_tokens` caps input plus output tokens. Once finished decisions have spent it,
+        decisions not yet started are not sent: each returns a `DecisionFailure` of kind
+        `budget_exceeded`, unless the cache answers it for free. Running decisions finish, and
+        at most `concurrency` run at once, so the batch can pass the cap by what they spend.
+        A negative budget raises `pydantic.ValidationError` before anything is sent.
+
+        `on_progress` gets a `BatchProgress` after each decision; an exception in it is ignored.
+        """
+        limit = _BUDGET.validate_python(budget_tokens)
+        tally = BatchTally(total=len(requests), budget_tokens=limit)
+        gate = None if limit is None else asyncio.Semaphore(self._options.concurrency)
+
+        async def run(r: DecisionRequest) -> Outcome:
+            if gate is None:
+                outcome = await self._decide(r.question, r.subject, r.ref, None)
+                progress = tally.record(outcome)
+            else:
+                async with gate:  # record before the next decision is let in to check the budget
+                    outcome = await self._decide(r.question, r.subject, r.ref, tally)
+                    progress = tally.record(outcome)
+            if on_progress is not None:
+                _notify(on_progress, progress)
+            return outcome
+
+        return list(await asyncio.gather(*(run(r) for r in requests)))
 
     def _failure(
         self, ref: QuestionRef, kind: FailureKind, message: str, usage: Usage, started: float
@@ -340,3 +389,10 @@ class Decider:
             f"none of {len(answers)} samples was a valid answer key",
             usage,
         )
+
+
+def _notify(callback: ProgressCallback, progress: BatchProgress) -> None:
+    try:
+        callback(progress)
+    except Exception:  # a broken progress display must not lose the batch's results
+        return

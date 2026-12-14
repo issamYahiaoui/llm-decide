@@ -45,6 +45,7 @@ class FailureKind(StrEnum):
     CONNECTION_ERROR = "connection_error"
     NO_VALID_ANSWER = "no_valid_answer"
     INVALID_REQUEST = "invalid_request"
+    BUDGET_EXCEEDED = "budget_exceeded"  # the batch's token budget was spent before it started
     UNEXPECTED = "unexpected"
 
 
