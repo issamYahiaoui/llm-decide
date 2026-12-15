@@ -171,7 +171,7 @@ def test_cached_calibration_makes_no_requests_until_the_version_changes(workdir:
     assert second["summary"] == first["summary"]
 
     path = workdir / "questions/reviews.toml"
-    path.write_text(path.read_text().replace('version = "1.0.0"', 'version = "1.1.0"'))
+    path.write_text(path.read_text().replace('version = "1.0.0"', 'version = "1.0.1"'))
     assert main([*cached, "--json", "out/bumped.json"]) == 0
     assert _requests(workdir / "out/bumped.json") == 40
 
@@ -208,3 +208,36 @@ def test_calibrate_stops_sending_once_the_budget_is_spent(
     run = json.loads((workdir / "out/run.json").read_text())
     assert {f["kind"] for f in run["failures"]} == {"budget_exceeded"}
     assert run["usage"]["requests"] == 1
+
+
+def test_compare_prints_agreement_and_kappa_and_writes_the_report(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["compare", "reviews@1.0.0", "reviews@1.1.0", "fixtures/calibration.jsonl"]
+    code = main([*args, "--out", "out/compare.html", "--json", "out/compare.json"])
+    out = capsys.readouterr().out
+    data = json.loads((workdir / "out/compare.json").read_text())
+    assert code == 0
+    assert "agreement" in out
+    assert "Cohen's kappa" in out
+    assert data["overall"]["items"] == 40
+    assert f"{data['overall']['agreement']:.1%}" in out
+    html = (workdir / "out/compare.html").read_text()
+    assert "Judge agreement" in html
+    assert f"{data['overall']['kappa']:.3f}" in html
+
+
+def test_compare_same_version_agrees_fully(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sets = ["questions/reviews.toml", "reviews@1.0.0"]
+    assert main(["compare", *sets, "fixtures/calibration.jsonl"]) == 0
+    assert "agreement 100.0% on 40 items" in capsys.readouterr().out
+
+
+def test_compare_unknown_version_is_a_readable_error(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["compare", "reviews@1.0.0", "reviews@2.0.0", "fixtures/calibration.jsonl"]
+    assert main(args) == 2
+    assert "no question set reviews@2.0.0" in capsys.readouterr().err

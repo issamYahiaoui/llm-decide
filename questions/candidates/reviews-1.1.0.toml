@@ -1,0 +1,25 @@
+# A candidate next version of `reviews`: `positive` is reworded, the rest is unchanged.
+# Before it replaces questions/reviews.toml, compare the two on the labelled fixtures:
+#   llm-decide compare reviews@1.0.0 reviews@1.1.0 fixtures/calibration.jsonl
+name = "reviews"
+version = "1.1.0"
+
+[[questions]]
+kind = "yes_no"
+id = "positive"
+text = "Would the reviewer recommend this product to a friend?"
+
+[[questions]]
+kind = "one_of"
+id = "topic"
+text = "What is the review mainly about?"
+options = ["quality", "price", "delivery", "customer service"]
+
+[[questions]]
+kind = "scale"
+id = "helpfulness"
+text = "How useful is this review to someone deciding whether to buy?"
+low = 1
+high = 5
+low_label = "useless"
+high_label = "very useful"

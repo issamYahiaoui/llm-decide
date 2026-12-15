@@ -1,4 +1,4 @@
-"""`llm-decide` command line: ask, calibrate, lock."""
+"""`llm-decide` command line: ask, calibrate, compare, lock."""
 
 from __future__ import annotations
 
@@ -19,11 +19,13 @@ from llm_decide.adapters.files import (
     load_question_set,
     load_temperatures,
     load_verified,
+    resolve_set,
     save_lock,
     save_temperatures,
 )
-from llm_decide.adapters.html_report import render_report
+from llm_decide.adapters.html_report import render_comparison, render_report
 from llm_decide.application.calibrate import CalibrationRun, calibrate, with_fitted_temperature
+from llm_decide.application.compare import ComparisonRun, compare
 from llm_decide.application.decide import DecideOptions, Decider
 from llm_decide.application.ports import ChatProvider
 from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
@@ -32,7 +34,12 @@ from llm_decide.domain.outcome import Decision, QuestionRef
 from llm_decide.domain.question_set import QuestionSetDriftError
 from llm_decide.domain.questions import OneOf, Scale, YesNo
 from llm_decide.domain.temperature import TemperatureMismatchError, scale_distribution
-from llm_decide.terminal import format_calibration, format_outcome, format_progress
+from llm_decide.terminal import (
+    format_calibration,
+    format_comparison,
+    format_outcome,
+    format_progress,
+)
 from llm_decide.wiring import make_cache, make_provider, make_scorer
 
 if TYPE_CHECKING:
@@ -194,6 +201,31 @@ def _calibrate(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
     return 0 if not run.failures else 1
 
 
+async def _run_comparison(args: argparse.Namespace, telemetry: Telemetry | None) -> ComparisonRun:
+    """No fixture script here: the fake answers each prompt from its hash, so a reworded
+    question gets its own answers instead of the label-specific ones both versions would share."""
+    lock = Path(args.lock)
+    set_a = load_verified(resolve_set(args.a, args.sets_dir), lock)
+    set_b = load_verified(resolve_set(args.b, args.sets_dir), lock)
+    fixtures = load_fixtures(Path(args.fixtures))
+    settings = _settings(args)
+    decider = _decider(args, settings, make_provider(settings), telemetry)
+    return await compare(decider, set_a, set_b, fixtures, settings.model)
+
+
+def _compare(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
+    run = asyncio.run(_run_comparison(args, telemetry))
+    print(format_comparison(run))
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(render_comparison(run))
+        print(f"report: {args.out}")
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        dump_json(run.model_dump(mode="json"), Path(args.json))
+    return 0 if not (run.a.failures or run.b.failures) else 1
+
+
 def _lock(args: argparse.Namespace) -> int:
     lock_path = Path(args.lock)
     lock = load_lock(lock_path)
@@ -290,6 +322,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _common(cal)
 
+    cmp = sub.add_parser(
+        "compare", help="agreement and Cohen's kappa between two question set versions"
+    )
+    cmp.add_argument("a", help="question set TOML or name@version, e.g. reviews@1.0.0")
+    cmp.add_argument("b", help="the version to compare against it")
+    cmp.add_argument("fixtures", help="labelled items (JSONL), the same as for calibrate")
+    cmp.add_argument(
+        "--sets-dir", default="questions", help="where to look up name@version (recursive)"
+    )
+    cmp.add_argument("--out", help="write the HTML report here")
+    cmp.add_argument("--json", help="write the raw comparison as JSON here")
+    _common(cmp)
+
     lock = sub.add_parser("lock", help="record or check question set fingerprints")
     lock.add_argument("sets", nargs="+")
     lock.add_argument("--check", action="store_true")
@@ -305,6 +350,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "ask":
             return _run(lambda: asyncio.run(_ask(args, telemetry)))
+        if args.command == "compare":
+            return _run(lambda: _compare(args, telemetry))
         return _run(lambda: _calibrate(args, telemetry))
     finally:
         if telemetry:

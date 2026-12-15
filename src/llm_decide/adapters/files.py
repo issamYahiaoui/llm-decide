@@ -69,6 +69,22 @@ def load_verified(path: str | Path, lock_path: str | Path) -> QuestionSet:
     return qs
 
 
+def resolve_set(ref: str, sets_dir: str | Path) -> Path:
+    """A question set file: `ref` itself if it is a path, else the `name@version` found in
+    any TOML file under `sets_dir`."""
+    path = Path(ref)
+    if path.suffix == ".toml" or path.is_file():
+        return path
+    if "@" not in ref:
+        raise ValueError(f"{ref!r} is neither a TOML file nor a name@version")
+    for candidate in sorted(Path(sets_dir).rglob("*.toml")):
+        with candidate.open("rb") as fh:
+            data = tomllib.load(fh)
+        if f"{data.get('name')}@{data.get('version')}" == ref:
+            return candidate
+    raise ValueError(f"no question set {ref} under {sets_dir}")
+
+
 def load_fixtures(path: str | Path) -> list[Fixture]:
     return [
         _fixtures.validate_json(line)

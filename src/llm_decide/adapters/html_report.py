@@ -1,4 +1,4 @@
-"""Self-contained HTML calibration report with an inline SVG reliability curve."""
+"""Self-contained HTML reports: calibration (with a reliability curve) and judge agreement."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from html import escape
 from pydantic import BaseModel, ConfigDict
 
 from llm_decide.application.calibrate import CalibrationRun
+from llm_decide.application.compare import ComparisonRun
+from llm_decide.domain.agreement import Agreement
 from llm_decide.domain.calibration import Bin
 
 _SIZE = 320
@@ -24,7 +26,7 @@ _TOKENS = """
         --line-strong:#858585; --ink:#111111; --ink-secondary:#454545; --ink-meta:#666666; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--page); color:var(--ink); font:400 16px/1.55 var(--font-sans); }
-h1, h2, p { margin: 0; } h1, h2 { font-family: var(--font-display); font-weight: 500; }
+h1, h2, p, figure { margin: 0; } h1, h2 { font-family: var(--font-display); font-weight: 500; }
 h1 { font-size: 40px; line-height: 1.1; } h2 { font-size: 28px; line-height: 1.15; }
 .wrap { max-width: 1200px; margin: 0 auto; padding-inline: 16px; }
 .page { padding-block: 60px; }
@@ -175,6 +177,22 @@ def _temperature_section(run: CalibrationRun) -> str:
     )
 
 
+def _page(title: str, chrome: Chrome | None, body: str) -> str:
+    """One HTML page: self-contained tokens by default, or inside a site's `chrome`."""
+    head = chrome.head if chrome else f"<style>{_TOKENS}</style>"
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{head}
+<title>{escape(title)}</title><style>{_CSS}</style></head>
+<body>{chrome.header if chrome else ""}
+<main id="main" class="wrap page report">
+<h1>{escape(title)}</h1>
+{body}
+</main>{chrome.footer if chrome else ""}</body></html>
+"""
+
+
 def render_report(
     run: CalibrationRun, title: str = "Calibration report", chrome: Chrome | None = None
 ) -> str:
@@ -215,16 +233,10 @@ def render_report(
         [("item", ""), ("predicted", ""), ("confidence", "num"), ("label", ""), ("correct", "")],
         items,
     )
-    head = chrome.head if chrome else f"<style>{_TOKENS}</style>"
-    return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-{head}
-<title>{escape(title)}</title><style>{_CSS}</style></head>
-<body>{chrome.header if chrome else ""}
-<main id="main" class="wrap page report">
-<h1>{escape(title)}</h1>
-<p class="meta">{escape(run.question_set)} · {escape(run.fingerprint[:23])}… ·
+    return _page(
+        title,
+        chrome,
+        f"""<p class="meta">{escape(run.question_set)} · {escape(run.fingerprint[:23])}… ·
 model {escape(run.model)} · method {escape(run.method)}</p>
 <div class="tiles">
 {_tile(f"{s.ece:.3f}", "expected calibration error")}
@@ -246,6 +258,86 @@ Point size is the number of items in the bin.</p>
 {items_table}
 </section>
 {_temperature_section(run)}
-{failure_section}
-</main>{chrome.footer if chrome else ""}</body></html>
-"""
+{failure_section}""",
+    )
+
+
+def _kappa(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def _agreement_row(name: str, a: Agreement) -> str:
+    return (
+        f'<tr><td>{escape(name)}</td><td class="num">{a.items}</td>'
+        f'<td class="num">{a.agreement:.1%}</td><td class="num">{_kappa(a.kappa)}</td>'
+        f'<td class="num">{a.accuracy_a:.1%}</td><td class="num">{a.accuracy_b:.1%}</td></tr>'
+    )
+
+
+def render_comparison(
+    run: ComparisonRun, title: str = "Judge agreement", chrome: Chrome | None = None
+) -> str:
+    """Agreement and Cohen's kappa between two question set versions, as one HTML page."""
+    o = run.overall
+    head = [
+        ("question", ""),
+        ("items", "num"),
+        ("agreement", "num"),
+        ("kappa", "num"),
+        (f"accuracy {run.a.question_set}", "num"),
+        (f"accuracy {run.b.question_set}", "num"),
+    ]
+    rows = "".join(_agreement_row(q.question_id, q.agreement) for q in run.questions)
+    rows += _agreement_row("all questions", o)
+    differ = "".join(
+        f"<tr><td>{escape(p.item_id)}</td><td>{escape(p.question_id)}</td>"
+        f'<td>{escape(p.a)}</td><td class="num">{p.confidence_a:.3f}</td>'
+        f'<td>{escape(p.b)}</td><td class="num">{p.confidence_b:.3f}</td>'
+        f"<td>{escape(p.label)}</td></tr>"
+        for p in run.disagreements
+    )
+    differ_section = (
+        '<section class="section"><h2>Disagreements</h2><p class="intro">Every item the two '
+        "versions answered differently, with each answer's probability and the label.</p>"
+        + _table(
+            "disagreements",
+            [
+                ("item", ""),
+                ("question", ""),
+                (run.a.question_set, ""),
+                ("confidence", "num"),
+                (run.b.question_set, ""),
+                ("confidence", "num"),
+                ("label", ""),
+            ],
+            differ,
+        )
+        + "</section>"
+        if differ
+        else ""
+    )
+    failed = len(run.a.failures) + len(run.b.failures)
+    notes: list[str] = []
+    if run.skipped_questions:
+        notes.append(f"not in both versions: {', '.join(run.skipped_questions)}")
+    if failed:
+        notes.append(f"{failed} failed decision(s) left out")
+    return _page(
+        title,
+        chrome,
+        f"""<p class="meta">{escape(run.a.question_set)} against {escape(run.b.question_set)} ·
+model {escape(run.a.model)}{"".join(f" · {escape(n)}" for n in notes)}</p>
+<div class="tiles">
+{_tile(f"{o.agreement:.1%}", f"agreement on {o.items} items")}
+{_tile(_kappa(o.kappa), "Cohen's kappa")}
+{_tile(f"{o.expected_agreement:.1%}", "agreement expected by chance")}
+{_tile(f"{len(run.disagreements)}", "items answered differently")}
+</div>
+<section class="section"><h2>By question</h2>
+<p class="intro">Agreement compares the predicted answers. Kappa discounts the agreement two judges
+would reach by chance with the same answer rates: 1 is full agreement, 0 is chance. The last row
+pools every question, each answer counted with its question.</p>
+{_table("agreement", head, rows)}
+</section>
+{differ_section}""",
+    )
