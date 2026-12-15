@@ -11,14 +11,16 @@ from llm_decide.adapters.files import (
     load_lock,
     load_question_set,
     load_verified,
+    resolve_set,
     save_lock,
 )
-from llm_decide.adapters.html_report import Chrome, render_report
+from llm_decide.adapters.html_report import Chrome, render_comparison, render_report
+from llm_decide.application.compare import compare
 
 
 def test_committed_question_sets_match_the_lock(root: Path) -> None:
     lock = load_lock(root / "questions/questions.lock.json")
-    for path in sorted((root / "questions").glob("*.toml")):
+    for path in sorted((root / "questions").rglob("*.toml")):
         qs = load_question_set(path)
         assert lock.sets.get(qs.key) == qs.fingerprint, f"{path.name}: run `make lock`"
 
@@ -68,3 +70,30 @@ async def test_report_has_no_colour_with_a_hue_and_takes_site_chrome(root: Path)
     assert "<header>H</header>" in site
     assert "<footer>F</footer>" in site
     assert "--page:#0a0a0a" not in site  # tokens come from the site's stylesheet
+
+
+def test_resolve_set_takes_a_path_or_finds_name_at_version(root: Path) -> None:
+    questions = root / "questions"
+    assert resolve_set("x/any.toml", questions) == Path("x/any.toml")
+    assert resolve_set("reviews@1.0.0", questions) == questions / "reviews.toml"
+    assert resolve_set("reviews@1.1.0", questions).name == "reviews-1.1.0.toml"
+    with pytest.raises(ValueError, match=r"no question set reviews@9\.9\.9"):
+        resolve_set("reviews@9.9.9", questions)
+    with pytest.raises(ValueError, match="neither"):
+        resolve_set("reviews", questions)
+
+
+async def test_comparison_report_shows_agreement_kappa_and_disagreements(root: Path) -> None:
+    old = load_question_set(root / "questions/reviews.toml")
+    new = load_question_set(resolve_set("reviews@1.1.0", root / "questions"))
+    fixtures = load_fixtures(root / "fixtures/calibration.jsonl")
+    run = await compare(Decider(FakeProvider(), "fake-1"), old, new, fixtures, "fake-1")
+    html = render_comparison(run)
+    assert html.startswith("<!doctype html>")
+    assert "Cohen&#x27;s kappa" in html
+    assert f"{run.overall.agreement:.1%}" in html
+    assert "reviews@1.0.0 against reviews@1.1.0" in html
+    assert all(f"<td>{p.item_id}</td>" in html for p in run.disagreements)
+    assert "<script" not in html
+    for colour in re.findall(r"#([0-9a-fA-F]{6})\b", html):
+        assert colour[0:2] == colour[2:4] == colour[4:6], f"#{colour} has a hue"

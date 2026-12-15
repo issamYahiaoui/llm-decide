@@ -36,7 +36,7 @@ jobs:
       - name: Test (no API keys)
         run: make test
       - name: Question sets match the lock
-        run: uv run llm-decide lock --check questions/*.toml
+        run: uv run llm-decide lock --check questions/*.toml questions/candidates/*.toml
       - name: Calibration report
         run: make calibrate
       - uses: actions/upload-artifact@v4

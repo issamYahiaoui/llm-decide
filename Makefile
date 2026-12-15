@@ -26,7 +26,7 @@ test:
 	$(RUN) pytest
 
 lock:
-	$(RUN) llm-decide lock questions/*.toml
+	$(RUN) llm-decide lock questions/*.toml questions/candidates/*.toml
 
 calibrate:
 	$(RUN) llm-decide calibrate fixtures/calibration.jsonl --set questions/reviews.toml \
