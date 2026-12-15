@@ -1,3 +1,10 @@
+## [0.11.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.10.0...v0.11.0) (2026-12-15)
+
+### Features
+
+* agreement and Cohen's kappa between two question set versions ([46be9a8](https://github.com/issamYahiaoui/llm-decide/commit/46be9a8ea49619da25821760e25868419002f2c7))
+* **cli:** llm-decide compare with a terminal summary and an HTML report ([f87d76f](https://github.com/issamYahiaoui/llm-decide/commit/f87d76f07eb23703085c8ea4e78c87a41038681d))
+
 ## [0.10.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.9.0...v0.10.0) (2026-12-14)
 
 ### Features
