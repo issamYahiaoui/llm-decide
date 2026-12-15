@@ -151,6 +151,18 @@ flowchart LR
   log-likelihood before and after, and stores the value in `questions/temperatures.json` under the
   question set version and model. `llm-decide ask --calibrated` applies it. The predicted answer
   never changes, only how sure it is. From Python: `scale_distribution(decision.distribution, t)`.
+- **Agreement between two judges.** Before swapping a question set version, run both on the same
+  labelled fixtures. `llm-decide compare` prints agreement and Cohen's kappa per question and over
+  all questions, each version's accuracy, and every item they answered differently; `--out`
+  writes the same as an HTML report. A set is a TOML path or a `name@version` found under
+  `questions/`:
+
+  ```bash
+  llm-decide compare reviews@1.0.0 reviews@1.1.0 fixtures/calibration.jsonl --out build/compare.html
+  ```
+
+  With the default fake provider the answers come from a hash of each prompt, so the numbers show
+  how the command works; add `--provider openai` or `--provider anthropic` to compare real judges.
 - **Judge for [`agent-trajectory-evals`](https://github.com/issamYahiaoui/agent-trajectory-evals).**
   `TrajectoryJudge` validates a C1 trajectory, renders it, and asks a yes/no question from a
   versioned set: `judge.judge_sync(trajectory).passed`.
@@ -247,6 +259,10 @@ provider wiring in `wiring.py`.
   Twenty unseeded samples share one request, so a request-level cache would replay one answer
   twenty times. A decision is keyed by everything that shapes it, including the question set
   version and fingerprint, and only successes are stored.
+- **Compare judges on predicted answers, corrected for chance**
+  ([ADR 0015](docs/adr/0015-judge-agreement.md)). Two judges that both say "yes" to 90% of items
+  agree on most of them by chance alone; Cohen's kappa shows how much of the agreement is left
+  after that, and is reported as `n/a` when it is undefined.
 - **Failures are values** ([ADR 0004](docs/adr/0004-typed-failures-and-concurrency.md)). A batch of
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
