@@ -86,19 +86,48 @@ jobs:
           echo "tag=$after" >> "$GITHUB_OUTPUT"
           if [ "$after" != "${{ steps.before.outputs.tag }}" ]; then echo "released=true" >> "$GITHUB_OUTPUT"; fi
 
-  publish-pypi:
-    # Registry publishing is configured but off for now.
-    if: false
+  dist:
+    # Builds the wheel and sdist from the release tag and checks the metadata PyPI will render.
+    # Kept apart from the upload job so nothing in the build runs with the publishing identity.
     needs: release
+    if: needs.release.outputs.released == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.release.outputs.tag }}
       - uses: astral-sh/setup-uv@v6
       - run: uv build
+      - name: Check the distribution
+        run: |
+          python3 scripts/check_dist.py dist/*.whl
+          uvx twine@7.0.0 check --strict dist/*
+      - name: Say whether PyPI publishing is on
+        if: vars.PYPI_PUBLISH != 'true'
+        run: >
+          echo "::notice title=PyPI publish skipped::set the PYPI_PUBLISH repository variable to
+          true once the trusted publisher is configured on PyPI"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    # Trusted publishing (OIDC): PyPI trusts this workflow and the `pypi` environment, so there is
+    # no token to store or leak. Off until the PYPI_PUBLISH repository variable is `true`.
+    needs: [release, dist]
+    if: needs.release.outputs.released == 'true' && vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/llm-decide
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   deploy:

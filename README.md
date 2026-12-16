@@ -24,6 +24,10 @@ The [playground](https://llm-decide.mr-issam-yahiaoui.workers.dev/playground/) r
 
 ## Quickstart
 
+Install from PyPI with `pip install llm-decide` (or `uv add llm-decide`) once the first upload is
+out; until then, `pip install "llm-decide @ git+https://github.com/issamYahiaoui/llm-decide"`.
+From a clone:
+
 ```bash
 uv sync
 uv run llm-decide ask "Stopped working after three days." --yes-no "Is this review positive?"
@@ -83,10 +87,10 @@ kept, never review text or answers.
 | Metric | Value | How it was measured |
 |---|---|---|
 | Source code | 3078 lines of Python | `scc src`, code lines only |
-| Test code | 2436 lines of Python | `scc tests`, code lines only |
-| Tests | 196 tests, 96.7% line coverage, 10.24 s | `pytest --cov=llm_decide`, wall time of the whole suite |
+| Test code | 2518 lines of Python | `scc tests`, code lines only |
+| Tests | 201 tests, 96.7% line coverage, 10.47 s | `pytest --cov=llm_decide`, wall time of the whole suite |
 | Runtime dependencies | 2 (pydantic>=2.11, pydantic-settings>=2.10) | `[project.dependencies]`; `openai` and `anthropic` are optional extras |
-| Wheel size | 65.8 KB | `uv build --wheel` |
+| Wheel size | 66.2 KB | `uv build --wheel` |
 | Overhead per decision, log-probabilities | p50 0.345 ms, p95 0.674 ms | fake provider with a fixed 10 ms delay, delay subtracted; 50 runs after 5 warm-up; 4 CPU x86_64, Python 3.12.3, commit `461fb2b`, 2026-12-01 |
 | Overhead per decision, sampling (n=20) | p50 1.651 ms, p95 1.881 ms | same setup, 20 concurrent samples; 50 runs after 5 warm-up |
 | Cost per decision | log-probabilities: 1 request, 70 in / 1 out tokens; sampling: 20 requests, 1400 in / 20 out tokens | fake provider usage (tokens estimated as characters / 4) for one review question |
@@ -263,6 +267,9 @@ provider wiring in `wiring.py`.
   ([ADR 0015](docs/adr/0015-judge-agreement.md)). Two judges that both say "yes" to 90% of items
   agree on most of them by chance alone; Cohen's kappa shows how much of the agreement is left
   after that, and is reported as `n/a` when it is undefined.
+- **Published with trusted publishing** ([ADR 0016](docs/adr/0016-pypi-trusted-publishing.md)).
+  A release uploads to PyPI through OIDC, with no stored token, and only from a job that runs no
+  project code. CI checks the wheel and the PyPI page on every pull request.
 - **Failures are values** ([ADR 0004](docs/adr/0004-typed-failures-and-concurrency.md)). A batch of
   500 judgements should not die on one 429.
 - **One adapter, many endpoints.** The OpenAI-compatible adapter takes a base URL and key (C4), so
