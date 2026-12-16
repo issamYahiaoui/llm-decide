@@ -1,6 +1,6 @@
 [project]
 name = "llm-decide"
-version = "0.11.0"
+version = "0.12.0"
 description = "Ask a model a typed question and get probabilities, not prose."
 dynamic = ["readme"]
 license = "MIT"

@@ -1,3 +1,9 @@
+## [0.12.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.11.0...v0.12.0) (2026-12-16)
+
+### Features
+
+* **release:** publish to PyPI with trusted publishing when PYPI_PUBLISH is on ([b0012ce](https://github.com/issamYahiaoui/llm-decide/commit/b0012ce74959da9de8e3648f859e3b683b615553))
+
 ## [0.11.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.10.0...v0.11.0) (2026-12-15)
 
 ### Features
