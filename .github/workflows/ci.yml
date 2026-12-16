@@ -45,6 +45,15 @@ jobs:
           path: build/calibration.*
       - name: Build wheel and sdist
         run: uv build
+      - name: Check the distribution PyPI would get
+        run: |
+          uv run python scripts/check_dist.py dist/*.whl
+          uvx twine@7.0.0 check --strict dist/*
+      - name: Install the wheel into a clean environment and run it
+        run: |
+          uv venv /tmp/wheel-env
+          uv pip install --python /tmp/wheel-env dist/*.whl
+          /tmp/wheel-env/bin/llm-decide ask "Sturdy and quiet." --yes-no "Is this review positive?"
 
   calibrate-real:
     # The same labelled fixtures against a real model. Runs only when the OPENAI_API_KEY secret is
