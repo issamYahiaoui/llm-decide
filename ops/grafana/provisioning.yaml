@@ -1,0 +1,10 @@
+# Grafana file provisioning for the dashboards in ops/grafana/dashboards/.
+# Mounted into grafana/otel-lgtm by `docker compose --profile obs up` (docker-compose.yml).
+apiVersion: 1
+
+providers:
+  - name: llm-decide
+    type: file
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/llm-decide
+      foldersFromFilesStructure: false
