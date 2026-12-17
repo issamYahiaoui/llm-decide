@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import sys
+import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,10 +27,17 @@ from llm_decide.adapters.files import (
     save_temperatures,
 )
 from llm_decide.adapters.html_report import render_comparison, render_report
+from llm_decide.adapters.json_logs import (
+    LOGGER_NAME,
+    LoggedProvider,
+    configure_logging,
+    remove_logging,
+)
 from llm_decide.application.calibrate import CalibrationRun, calibrate, with_fitted_temperature
 from llm_decide.application.compare import ComparisonRun, compare
 from llm_decide.application.decide import DecideOptions, Decider
 from llm_decide.application.ports import ChatProvider
+from llm_decide.cli_args import build_parser
 from llm_decide.config import OTLP_ENDPOINT_VARS, Settings
 from llm_decide.domain.batch import BatchProgress
 from llm_decide.domain.outcome import Decision, QuestionRef
@@ -45,8 +55,7 @@ from llm_decide.wiring import make_cache, make_provider, make_scorer
 if TYPE_CHECKING:
     from llm_decide.adapters.otel import Telemetry
 
-DEFAULT_LOCK = Path("questions/questions.lock.json")
-DEFAULT_TEMPERATURES = Path("questions/temperatures.json")
+_log = logging.getLogger(f"{LOGGER_NAME}.cli")
 
 
 def make_telemetry() -> Telemetry | None:
@@ -117,7 +126,8 @@ def _question(args: argparse.Namespace) -> tuple[YesNo | OneOf | Scale, Question
 
 
 def _traced(provider: ChatProvider, telemetry: Telemetry | None) -> ChatProvider:
-    return telemetry.instrument(provider) if telemetry else provider
+    """Instrument the provider (SDK integrations look at its type), then log around it."""
+    return LoggedProvider(telemetry.instrument(provider) if telemetry else provider)
 
 
 async def _ask(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
@@ -188,6 +198,16 @@ def _calibrate(args: argparse.Namespace, telemetry: Telemetry | None) -> int:
         from llm_decide.adapters.vcs import current_commit
 
         telemetry.record_calibration(run, current_commit())
+    _log.info(
+        "calibration.result",
+        extra={
+            "llm_decide.question_set": run.question_set,
+            "gen_ai.request.model": run.model,
+            "llm_decide.items": run.summary.items,
+            "llm_decide.failures": len(run.failures),
+            "llm_decide.calibration.ece": run.summary.ece,
+        },
+    )
     print(format_calibration(run))
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -245,117 +265,51 @@ def _lock(args: argparse.Namespace) -> int:
     return 0
 
 
-def _common(p: argparse.ArgumentParser) -> None:
-    p.add_argument(
-        "--provider",
-        choices=["fake", "openai", "anthropic"],
-        help="default: LLM_DECIDE_PROVIDER",
-    )
-    p.add_argument("--model", help="default: LLM_DECIDE_MODEL")
-    p.add_argument(
-        "--method",
-        choices=["auto", "logprobs", "sampling", "likelihood"],
-        default="auto",
-        help="likelihood: score each option's full label (needs prompt log-probabilities)",
-    )
-    p.add_argument("--samples", type=int, default=20)
-    p.add_argument("--concurrency", type=int, default=8)
-    p.add_argument("--seed", type=int)
-    p.add_argument("--no-logprobs", action="store_true", help="provider has no log-probabilities")
-    p.add_argument("--fake-script", help="JSON of scripted fake answers by input substring")
-    p.add_argument("--lock", default=str(DEFAULT_LOCK))
-    cache = p.add_mutually_exclusive_group()
-    cache.add_argument(
-        "--cache",
-        metavar="DIR",
-        help="answer repeated requests from this directory (default: LLM_DECIDE_CACHE_DIR)",
-    )
-    cache.add_argument("--no-cache", action="store_true", help="ignore LLM_DECIDE_CACHE_DIR")
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="llm-decide", description=__doc__)
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    ask = sub.add_parser("ask", help="ask one typed question about a subject")
-    ask.add_argument("subject")
-    ask.add_argument("--yes-no", metavar="QUESTION")
-    ask.add_argument("--one-of", metavar="QUESTION")
-    ask.add_argument("--options", default="", help="comma-separated, with --one-of")
-    ask.add_argument("--scale", metavar="QUESTION")
-    ask.add_argument("--low", type=int, default=1)
-    ask.add_argument("--high", type=int, default=5)
-    ask.add_argument("--set", help="question set TOML")
-    ask.add_argument("--question", help="question id within --set")
-    ask.add_argument("--json", action="store_true")
-    ask.add_argument(
-        "--calibrated",
-        action="store_true",
-        help="apply the temperature fitted for this question set version and model",
-    )
-    ask.add_argument("--temperatures", default=str(DEFAULT_TEMPERATURES))
-    _common(ask)
-
-    cal = sub.add_parser("calibrate", help="calibration report on a labelled fixture set")
-    cal.add_argument("fixtures")
-    cal.add_argument("--set", required=True)
-    cal.add_argument("--out", help="write the HTML report here")
-    cal.add_argument("--json", help="write the raw run as JSON here")
-    cal.add_argument(
-        "--fit-temperature",
-        action="store_true",
-        help="fit a temperature on the fixtures, report ECE before and after, and store it",
-    )
-    cal.add_argument(
-        "--temperatures",
-        default=str(DEFAULT_TEMPERATURES),
-        help="where fitted temperatures are stored, by question set version and model",
-    )
-    cal.add_argument(
-        "--budget-tokens",
-        type=int,
-        metavar="N",
-        help="stop sending new requests once the run has spent N input plus output tokens",
-    )
-    cal.add_argument(
-        "--progress", action="store_true", help="print a line to stderr as each item finishes"
-    )
-    _common(cal)
-
-    cmp = sub.add_parser(
-        "compare", help="agreement and Cohen's kappa between two question set versions"
-    )
-    cmp.add_argument("a", help="question set TOML or name@version, e.g. reviews@1.0.0")
-    cmp.add_argument("b", help="the version to compare against it")
-    cmp.add_argument("fixtures", help="labelled items (JSONL), the same as for calibrate")
-    cmp.add_argument(
-        "--sets-dir", default="questions", help="where to look up name@version (recursive)"
-    )
-    cmp.add_argument("--out", help="write the HTML report here")
-    cmp.add_argument("--json", help="write the raw comparison as JSON here")
-    _common(cmp)
-
-    lock = sub.add_parser("lock", help="record or check question set fingerprints")
-    lock.add_argument("sets", nargs="+")
-    lock.add_argument("--check", action="store_true")
-    lock.add_argument("--lock", default=str(DEFAULT_LOCK))
-    return parser
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "lock":
-        return _run(lambda: _lock(args))
-    telemetry = make_telemetry()
     try:
-        if args.command == "ask":
-            return _run(lambda: asyncio.run(_ask(args, telemetry)))
-        if args.command == "compare":
-            return _run(lambda: _compare(args, telemetry))
-        return _run(lambda: _calibrate(args, telemetry))
+        level = args.log_level or Settings().log_level
+    except ValidationError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    handler = configure_logging(level, sys.stderr)
+    telemetry = None if args.command == "lock" else make_telemetry()
+    try:
+        return _observed(args.command, _command(args, telemetry), telemetry)
     finally:
         if telemetry:
             telemetry.shutdown()
+        remove_logging(handler)
+
+
+def _command(args: argparse.Namespace, telemetry: Telemetry | None) -> Callable[[], int]:
+    if args.command == "lock":
+        return lambda: _lock(args)
+    if args.command == "ask":
+        return lambda: asyncio.run(_ask(args, telemetry))
+    if args.command == "compare":
+        return lambda: _compare(args, telemetry)
+    return lambda: _calibrate(args, telemetry)
+
+
+def _observed(name: str, command: Callable[[], int], telemetry: Telemetry | None) -> int:
+    """Run a command inside its run span (when telemetry is on), logging its start and end."""
+    with telemetry.run_span(name) if telemetry else nullcontext() as span:
+        started = time.monotonic()
+        _log.info("run.start", extra={"llm_decide.command": name})
+        code = _run(command)
+        duration_ms = round((time.monotonic() - started) * 1000, 3)
+        _log.info(
+            "run.end",
+            extra={
+                "llm_decide.command": name,
+                "process.exit.code": code,
+                "duration_ms": duration_ms,
+            },
+        )
+        if telemetry and span is not None:
+            telemetry.record_exit(span, code)
+    return code
 
 
 def _run(command: Callable[[], int]) -> int:
@@ -369,6 +323,7 @@ def _run(command: Callable[[], int]) -> int:
         ValueError,
         OSError,
     ) as exc:
+        _log.error("run.error", extra={"error.type": type(exc).__name__})
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

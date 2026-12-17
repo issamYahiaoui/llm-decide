@@ -38,5 +38,4 @@ prompts or completions, and eval scores go out as `gen_ai.evaluation.result` eve
 
 `docker compose --profile obs up` shows traces, token and duration metrics, and calibration quality
 over time in the bundled Grafana (`grafana/otel-lgtm`). The adapter is optional: the core library still
-has two runtime dependencies. Structured JSON logs and a dashboard in `ops/grafana/` are not built yet
-and are on the backlog.
+has two runtime dependencies. Structured JSON logs and a dashboard in `ops/grafana/` came later, in ADR 0017.

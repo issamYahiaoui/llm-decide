@@ -3,13 +3,16 @@
 Pinned to GenAI semantic conventions v0.1.0 (`open-telemetry/semantic-conventions-genai`, ADR 0006).
 Installed with the `otel` extra: `pip install "llm-decide[otel]"`.
 
-Nothing here hand-writes a span:
+No request span is hand-written here:
 - the OpenAI adapter is traced by the official `opentelemetry-instrumentation-openai-v2`;
 - the Anthropic adapter is traced by the `anthropic` SDK itself, which emits one GenAI `chat` span
   per request (named `anthropic.messages.create`) with the request as actually sent;
 - any other provider (the fake, or your own `ChatProvider`) is wrapped in `TracedProvider`, which
   drives the maintained `opentelemetry-util-genai` handler that emits `chat {model}` spans and the
   `gen_ai.client.*` metrics.
+
+The one span this module starts itself is the `llm-decide {command}` run span around a CLI run,
+which no SDK can produce; the request spans above become its children.
 
 Prompts and completions are never recorded: content capture stays at the libraries' default (off)
 unless the caller opts in with `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`.
@@ -18,7 +21,8 @@ unless the caller opts in with `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTE
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from opentelemetry._logs import get_logger
@@ -37,6 +41,7 @@ from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetr
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
+from opentelemetry.trace import Span, StatusCode
 from opentelemetry.util.genai.handler import (  # pyright: ignore[reportMissingTypeStubs]
     TelemetryHandler,
 )
@@ -144,6 +149,23 @@ class Telemetry:
             logger_provider=self.logger_provider,
         )
         return TracedProvider(provider, handler)
+
+    @contextmanager
+    def run_span(self, command: str) -> Generator[Span]:
+        """One `llm-decide {command}` span around a CLI run: its requests become child spans and
+        its log lines carry its trace id, so a run is one trace from end to end."""
+        tracer = self.tracer_provider.get_tracer(SCOPE)
+        with tracer.start_as_current_span(
+            f"llm-decide {command}", attributes={"llm_decide.command": command}
+        ) as span:
+            yield span
+
+    @staticmethod
+    def record_exit(span: Span, code: int) -> None:
+        """Exit code 0 is a success; anything else marks the run span as an error."""
+        span.set_attribute("process.exit.code", code)
+        if code != 0:
+            span.set_status(StatusCode.ERROR)
 
     def record_calibration(self, run: CalibrationRun, commit: str | None) -> None:
         """One `gen_ai.evaluation.result` event per calibration metric, tagged with the commit."""

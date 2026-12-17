@@ -3,7 +3,9 @@
 #
 # `docker compose --profile obs up` also starts Grafana with an OpenTelemetry collector
 # (grafana/otel-lgtm, http://localhost:3000) and runs the same calibration with telemetry on:
-# one `chat {model}` span per request and `gen_ai.evaluation.result` events (ADR 0006).
+# one `llm-decide calibrate` trace with a `chat {model}` span per request, `gen_ai.evaluation.result`
+# events (ADR 0006), and JSON log lines on stderr that carry the trace id. The "Verdict (llm-decide)"
+# dashboard from ops/grafana/ is the Grafana home page (ADR 0017).
 services:
   verdict:
     build: .
@@ -27,6 +29,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       OTEL_SERVICE_NAME: llm-decide
       LLM_DECIDE_COMMIT: ${LLM_DECIDE_COMMIT:-}
+      LLM_DECIDE_LOG_LEVEL: info
     depends_on:
       - lgtm
 
@@ -36,3 +39,8 @@ services:
     ports:
       - "3000:3000"
       - "4318:4318"
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/llm-decide/llm-decide.json
+    volumes:
+      - ./ops/grafana/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/llm-decide:ro
+      - ./ops/grafana/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/llm-decide.yaml:ro
