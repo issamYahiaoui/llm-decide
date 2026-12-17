@@ -235,13 +235,35 @@ flowchart LR
   set, every provider request is a `chat {model}` span with token usage and `error.type`, plus
   `gen_ai.client.*` duration and token metrics (OpenTelemetry GenAI conventions v0.1.0), and
   `calibrate` sends ECE, MCE, Brier and accuracy as `gen_ai.evaluation.result` events tagged with the
-  git commit. `docker compose --profile obs up` runs it against a local Grafana at
-  `http://localhost:3000`. Without the endpoint nothing is configured or sent. From Python:
+  git commit. Each CLI run is one trace: an `llm-decide {command}` span with the request spans
+  under it. Without the endpoint nothing is configured or sent. From Python:
   `telemetry = Telemetry.from_env()`, then `Decider(telemetry.instrument(provider), model)`.
+
+- **Grafana dashboard.** `docker compose --profile obs up` runs a calibration against a local
+  Grafana at `http://localhost:3000` whose home page is the
+  [Verdict dashboard](ops/grafana/dashboards/llm-decide.json): request latency (p50, p95),
+  requests by model, tokens by type, error rate by `error.type`, calibration ECE by commit, and
+  the recent run traces. The dashboard is code in `ops/grafana/`; a test checks that every metric
+  and attribute it queries is one the library emits.
+
+- **JSON logs.** `--log-level info` (or `LLM_DECIDE_LOG_LEVEL=info`) writes one JSON object per
+  line to stderr: `run.start`, one `provider.request` per request (model, tokens, duration,
+  `error.type`), `calibration.result` and `run.end`. With telemetry on, every line carries the
+  run's `trace_id` and `span_id`, so a log line opens its trace. Off by default; no prompt,
+  subject or completion text is ever logged.
+
+  ```bash
+  llm-decide ask "Sturdy, quiet, and easy to clean." --set questions/reviews.toml \
+    --question positive --log-level info 2>&1 >/dev/null
+  ```
+
+  ```json
+  {"time":"2026-12-17T09:28:30.288+00:00","level":"info","logger":"llm_decide.provider","event":"provider.request","gen_ai.provider.name":"fake","gen_ai.request.model":"fake-1","duration_ms":0.085,"gen_ai.usage.input_tokens":69,"gen_ai.usage.output_tokens":1,"gen_ai.usage.cache_read.input_tokens":0}
+  ```
 
 Code layout follows ports and adapters: `domain/` (questions, distributions, calibration, no I/O),
 `application/` (the `ChatProvider`, `LabelScorer` and `DecisionCache` ports and the decide and calibrate use cases),
-`adapters/` (fake, OpenAI-compatible chat and completions, files, disk cache, HTML report, trajectory judge, OpenTelemetry), and two thin transports, `cli.py` and `pytest_plugin.py`, which share
+`adapters/` (fake, OpenAI-compatible chat and completions, files, disk cache, HTML report, trajectory judge, OpenTelemetry, JSON logs), and two thin transports, `cli.py` (arguments in `cli_args.py`) and `pytest_plugin.py`, which share
 provider wiring in `wiring.py`.
 
 ## Design decisions and tradeoffs
@@ -282,6 +304,10 @@ provider wiring in `wiring.py`.
   by the `anthropic` SDK's own spans; other providers go
   through the `opentelemetry-util-genai` handler. Off unless an OTLP endpoint is set; prompts are
   never recorded.
+- **A dashboard for short-lived runs** ([ADR 0017](docs/adr/0017-grafana-dashboard-and-json-logs.md)).
+  A CLI run exports its metrics once, when it exits, so the panels read each run's final value
+  instead of `rate()`. Logs are JSON on stderr, joined to traces by id rather than shipped over
+  OTLP.
 - **Real-model numbers only from CI** ([ADR 0009](docs/adr/0009-real-model-calibration-in-ci.md)).
   The real-model calibration row is written by a release from a CI run on a commit that passed,
   never by hand, and a run with any failed item records nothing.
