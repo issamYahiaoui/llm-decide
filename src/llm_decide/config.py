@@ -28,3 +28,5 @@ class Settings(BaseSettings):
     fake_script: Path | None = None  # JSON: {"substring of input": Scripted, ...}
     # Decision cache directory; unset means no cache. Repeated identical requests are free.
     cache_dir: Path | None = None
+    # JSON log lines on stderr (`--log-level` overrides); off by default, like telemetry.
+    log_level: Literal["debug", "info", "warning", "error", "off"] = "off"

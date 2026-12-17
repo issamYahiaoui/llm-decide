@@ -317,8 +317,17 @@ def test_cli_calibrate_emits_spans_and_events_with_the_commit(
     assert code == 0
     requests = json.loads(out.read_text())["usage"]["requests"]
     spans = captured.finished_spans()
-    assert len(spans) == requests > 0
-    assert all(s.name == "chat fake-1" for s in spans)
+    chats = [s for s in spans if s.name == "chat fake-1"]
+    runs = [s for s in spans if s.name == "llm-decide calibrate"]
+    assert len(chats) == requests > 0
+    assert len(runs) == 1
+    assert len(spans) == len(chats) + 1
+    run = runs[0]
+    assert run.context is not None
+    assert run.parent is None
+    assert (run.attributes or {})["process.exit.code"] == 0
+    # one trace per run: every request span is a child of the run span
+    assert all(s.parent is not None and s.parent.span_id == run.context.span_id for s in chats)
     events = captured.events()
     assert len(events) == 4
     assert all(
