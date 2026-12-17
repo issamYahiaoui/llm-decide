@@ -1,3 +1,10 @@
+## [0.13.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.12.0...v0.13.0) (2026-12-17)
+
+### Features
+
+* **cli:** JSON log lines on stderr that carry the run's trace id ([b98838c](https://github.com/issamYahiaoui/llm-decide/commit/b98838cba6e61d89e50496ca55908a2f5d83a6f0))
+* **obs:** Grafana dashboard provisioned into the obs compose profile ([70f3bf3](https://github.com/issamYahiaoui/llm-decide/commit/70f3bf3be60e4e960c27804dbaa7016ab0593dc9))
+
 ## [0.12.0](https://github.com/issamYahiaoui/llm-decide/compare/v0.11.0...v0.12.0) (2026-12-16)
 
 ### Features
